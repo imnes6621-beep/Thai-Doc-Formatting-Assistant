@@ -409,6 +409,25 @@ textarea {
   color: var(--text-secondary);
 }
 
+.preserve-banner {
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  background: var(--brand-soft);
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.preserve-banner[hidden] {
+  display: none;
+}
+
+.toggle-row--protect {
+  background: var(--brand-soft);
+  border: 1px solid #dbeafe;
+}
+
 /* Toggle Switches */
 .toggle-list {
   display: flex;
@@ -980,6 +999,94 @@ textarea {
 .fb-radicand {
   border-top: 1.5px solid currentColor;
   padding: 0 3px;
+}
+
+/* Embedded Images on A4 Sheet */
+.a4-figure {
+  margin: 6px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.a4-embedded-img {
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.a4-inline-img {
+  max-height: 120px;
+  max-width: 100%;
+  vertical-align: middle;
+  border-radius: 4px;
+  margin: 0 4px;
+}
+
+.a4-figcap {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.before-img-inline {
+  margin: 8px 0;
+  text-align: center;
+}
+
+/* Word Tables on Before & A4 Live Preview */
+.a4-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+
+.a4-table-wrap--before {
+  white-space: normal;
+  margin: 10px 0;
+}
+
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.doc-table th,
+.doc-table td {
+  border: 1px solid #334155;
+  padding: 5px 6px;
+  vertical-align: middle;
+}
+
+.doc-table th {
+  background: #f8fafc;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.doc-table td:first-child {
+  white-space: nowrap;
+  text-align: left;
+}
+
+.doc-table--editable td[contenteditable="true"],
+.doc-table--editable th[contenteditable="true"] {
+  cursor: text;
+  min-width: 24px;
+}
+
+.doc-table--editable td[contenteditable="true"]:focus,
+.doc-table--editable th[contenteditable="true"]:focus {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  background: var(--brand-soft);
 }
 
 /* OCR Result Card inside A4 */

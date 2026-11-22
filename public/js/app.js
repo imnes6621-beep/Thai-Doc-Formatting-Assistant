@@ -35,7 +35,12 @@
     issues: [],
     filename: 'รายงานวิจัย_บทที่1.docx',
     fileExt: '.docx',
+    originalDocxBase64: null,
+    docProfile: null,
+    userEditedText: false,
     images: SAMPLE_IMAGES.map((i) => ({ ...i })),
+    tables: [],
+    cleanedTables: [],
     formulas: [],
     aiLayoutNotes: [],
     tokenUsage: null,
@@ -45,7 +50,7 @@
     beforeMode: 'highlight', // 'highlight' | 'edit'
     afterMode: 'a4',         // 'a4' | 'plain'
     showTabBadge: true,
-    a4Font: 'IBM Plex Sans Thai',
+    a4Font: 'auto',
     a4Margin: 'standard',
   };
 
@@ -68,17 +73,21 @@
     fileStatusCard: $('fileStatusCard'),
     fileStatusTitle: $('fileStatusTitle'),
     fileStatusSub: $('fileStatusSub'),
+    preserveBanner: $('preserveBanner'),
     optDouble: $('optDouble'),
     optLeading: $('optLeading'),
     optTrailing: $('optTrailing'),
     optThai: $('optThai'),
+    optPreserveOriginal: $('optPreserveOriginal'),
     badgeDouble: $('badgeDouble'),
     badgeLeading: $('badgeLeading'),
     badgeTrailing: $('badgeTrailing'),
     badgeThai: $('badgeThai'),
+    badgePreserve: $('badgePreserve'),
     optAiOcr: $('optAiOcr'),
     optAiFormula: $('optAiFormula'),
     optAiFormat: $('optAiFormat'),
+    badgeAiFormat: $('badgeAiFormat'),
     badgeImages: $('badgeImages'),
     badgeFormulas: $('badgeFormulas'),
     aiModelSelect: $('aiModelSelect'),
@@ -161,6 +170,30 @@
     return state.aiFormattedText !== null ? state.aiFormattedText : state.cleanedText;
   }
 
+  // สำหรับ Copy Text และ .txt: แทนที่แท็ก [[IMG:id]] และ [[TBL:id]] ให้เป็นข้อความที่อ่านง่าย
+  function getPlainExportText() {
+    return getActiveOutputText()
+      .replace(/\[\[IMG:([^\]]+)\]\]/g, (_, id) => {
+        const img = state.images.find((i) => i.id === id);
+        if (img && img.ocrText) return img.ocrText;
+        return '';
+      })
+      .replace(/\[\[TBL:([^\]]+)\]\]/g, (_, id) => {
+        const tbl = state.cleanedTables.find((t) => t.id === id) || state.tables.find((t) => t.id === id);
+        if (!tbl) return '';
+        return (tbl.rows || [])
+          .map((row) =>
+            row
+              .filter((c) => !c.hidden)
+              .map((c) => String(c.text || '').replace(/\n+/g, ' '))
+              .join('\t')
+          )
+          .join('\n');
+      })
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
   // ดึงสูตร LaTeX ทั้งหมดจากข้อความ ($...$ และ $$...$$)
   function extractFormulasFromText(text) {
     const found = [];
@@ -185,10 +218,28 @@
 
   // ==================== CLIENT-SIDE RECOMPUTE (0 TOKEN) ====================
   function recomputeClientClean() {
-    const result = window.ThaiCleaner.analyze(state.rawText, getCleanerOptions());
+    const opts = getCleanerOptions();
+    const result = window.ThaiCleaner.analyze(state.rawText, opts);
     state.cleanedText = result.text;
-    state.stats = result.stats;
+    state.stats = { ...result.stats };
     state.issues = result.issues;
+
+    // ทำความสะอาดช่องว่างภายในเซลล์ของตาราง Word ด้วย (คงโครงสร้างแถว/คอลัมน์/ผสานเซลล์ไว้ครบ)
+    state.cleanedTables = (state.tables || []).map((tbl) => ({
+      id: tbl.id,
+      rows: (tbl.rows || []).map((row) =>
+        row.map((cell) => {
+          if (!cell.text) return { ...cell };
+          const cRes = window.ThaiCleaner.analyze(cell.text, opts);
+          state.stats.double += cRes.stats.double;
+          state.stats.leading += cRes.stats.leading;
+          state.stats.trailing += cRes.stats.trailing;
+          state.stats.thai += cRes.stats.thai;
+          state.stats.total += cRes.stats.total;
+          return { ...cell, text: cRes.text };
+        })
+      ),
+    }));
 
     // ผสานสูตรที่พบในข้อความกับสูตรจาก Word/OCR
     const textFormulas = extractFormulasFromText(getActiveOutputText());
@@ -228,6 +279,36 @@
     el.fileExtBadge.textContent = state.fileExt;
   }
 
+  function renderTableHtml(tblObj, editable = false) {
+    if (!tblObj || !Array.isArray(tblObj.rows) || tblObj.rows.length === 0) return '';
+    const rowsHtml = tblObj.rows
+      .map((row, rowIdx) => {
+        const isHeaderRow = rowIdx === 0 || (rowIdx === 1 && row.every((c) => c.hidden || String(c.text || '').length <= 3));
+        const cellsHtml = row
+          .map((cell, colIdx) => {
+            if (cell.hidden) return '';
+            const tag = isHeaderRow ? 'th' : 'td';
+            const cs = cell.colspan > 1 ? ` colspan="${cell.colspan}"` : '';
+            const rs = cell.rowspan > 1 ? ` rowspan="${cell.rowspan}"` : '';
+            const alignStyle = cell.align && cell.align !== 'left' ? ` style="text-align:${esc(cell.align)}"` : '';
+            const editAttrs = editable
+              ? ` contenteditable="true" spellcheck="false" data-tbl-id="${esc(tblObj.id)}" data-row="${rowIdx}" data-col="${colIdx}" title="คลิกเพื่อแก้ไขข้อความในช่องตารางนี้"`
+              : '';
+            const body = editable
+              ? esc(String(cell.text || '')).replace(/\n/g, '<br/>')
+              : String(cell.text || '')
+                  .split('\n')
+                  .map((ln) => renderInlineMath(ln))
+                  .join('<br/>');
+            return `<${tag}${cs}${rs}${alignStyle}${editAttrs}>${body || (editable ? '' : '&nbsp;')}</${tag}>`;
+          })
+          .join('');
+        return `<tr>${cellsHtml}</tr>`;
+      })
+      .join('');
+    return `<div class="a4-table-wrap${editable ? ' a4-table-wrap--before' : ''}"><table class="doc-table${editable ? ' doc-table--editable' : ''}">${rowsHtml}</table></div>`;
+  }
+
   function renderBeforeHighlight() {
     const normalized = String(state.rawText || '').replace(/\r\n?/g, '\n');
     if (!normalized) {
@@ -261,7 +342,57 @@
     if (cursor < normalized.length) {
       html += esc(normalized.slice(cursor));
     }
+
+    // แสดงตาราง Word และรูปภาพจริงในฝั่ง Before แทนที่จะโชว์แท็ก [[TBL:...]] หรือ [[IMG:...]]
+    html = html
+      .replace(/\[\[TBL:([^\]]+)\]\]/g, (_, id) => {
+        const tbl = state.tables.find((t) => t.id === id);
+        return tbl ? renderTableHtml(tbl, true) : '';
+      })
+      .replace(/\[\[IMG:([^\]]+)\]\]/g, (_, id) => {
+        const img = state.images.find((i) => i.id === id);
+        if (img && img.dataUrl) {
+          return `<div class="before-img-inline"><img class="a4-embedded-img" src="${img.dataUrl}" alt="${esc(img.filename)}" /></div>`;
+        }
+        return '';
+      });
+
     el.beforeHighlightView.innerHTML = html;
+
+    // ผูก event ให้แก้ไขข้อความภายในช่องตารางได้โดยตรง โดยไม่สลับไปเป็น [[TBL:...]]
+    el.beforeHighlightView.querySelectorAll('[data-tbl-id]').forEach((cellEl) => {
+      cellEl.addEventListener('input', () => {
+        const tbl = state.tables.find((t) => t.id === cellEl.dataset.tblId);
+        const r = Number(cellEl.dataset.row);
+        const c = Number(cellEl.dataset.col);
+        if (!tbl || !tbl.rows[r] || !tbl.rows[r][c]) return;
+        tbl.rows[r][c].text = cellEl.innerText.replace(/\r\n?/g, '\n');
+        state.userEditedText = true;
+        state.aiFormattedText = null;
+        // อัปเดตสถิติและฝั่ง After Live Preview ทันทีโดยไม่เขียนทับ DOM ของตารางฝั่ง Before ที่กำลังพิมพ์อยู่
+        const opts = getCleanerOptions();
+        const baseRes = window.ThaiCleaner.analyze(state.rawText, opts);
+        state.cleanedText = baseRes.text;
+        state.stats = { ...baseRes.stats };
+        state.cleanedTables = state.tables.map((t) => ({
+          id: t.id,
+          rows: t.rows.map((row) =>
+            row.map((cell) => {
+              if (!cell.text) return { ...cell };
+              const cRes = window.ThaiCleaner.analyze(cell.text, opts);
+              state.stats.double += cRes.stats.double;
+              state.stats.leading += cRes.stats.leading;
+              state.stats.trailing += cRes.stats.trailing;
+              state.stats.thai += cRes.stats.thai;
+              state.stats.total += cRes.stats.total;
+              return { ...cell, text: cRes.text };
+            })
+          ),
+        }));
+        renderStats();
+        renderAfterPreview();
+      });
+    });
   }
 
   function renderBeforeImagesTray() {
@@ -291,14 +422,25 @@
   }
 
   function renderInlineMath(lineText) {
-    const re = /\$([^$\n]+?)\$/g;
+    const re = /(\[\[IMG:[^\]]+\]\]|\$[^$\n]+?\$)/g;
     let html = '';
     let last = 0;
     let m;
     while ((m = re.exec(lineText))) {
       html += esc(lineText.slice(last, m.index));
-      html += `<span class="inline-math">${window.MathRenderer.renderLatexToHtml(m[1], false)}</span>`;
-      last = m.index + m[0].length;
+      const tok = m[0];
+      if (tok.startsWith('[[IMG:')) {
+        const imgId = tok.slice(6, -2);
+        const img = state.images.find((i) => i.id === imgId);
+        if (img && img.dataUrl) {
+          html += `<img class="a4-inline-img" src="${img.dataUrl}" alt="${esc(img.filename)}" />`;
+        } else if (img && img.ocrText) {
+          html += esc(img.ocrText);
+        }
+      } else {
+        html += `<span class="inline-math">${window.MathRenderer.renderLatexToHtml(tok.slice(1, -1), false)}</span>`;
+      }
+      last = m.index + tok.length;
     }
     html += esc(lineText.slice(last));
     return html;
@@ -307,11 +449,16 @@
   function renderAfterPreview() {
     const outText = getActiveOutputText();
 
-    // Plain text view
-    el.plainAfterView.textContent = outText;
+    // Plain text view (ไม่แสดงแท็กภายใน [[IMG:...]])
+    el.plainAfterView.textContent = getPlainExportText();
 
-    // A4 Paper Sheet classes
-    el.a4Sheet.classList.toggle('is-sarabun', state.a4Font === 'TH SarabunPSK');
+    // A4 Paper Sheet classes (ถ้าเลือก auto และต้นฉบับใช้ Sarabun ให้แสดงฟอนต์ Sarabun)
+    const detectedSarabun =
+      state.a4Font === 'auto' &&
+      state.docProfile &&
+      Array.isArray(state.docProfile.detectedFonts) &&
+      state.docProfile.detectedFonts.some((f) => /sarabun/i.test(f));
+    el.a4Sheet.classList.toggle('is-sarabun', state.a4Font === 'TH SarabunPSK' || detectedSarabun);
     el.a4Sheet.classList.toggle('is-thai-academic', state.a4Margin === 'thai-academic');
 
     const lines = outText.replace(/\r\n?/g, '\n').split('\n');
@@ -322,28 +469,38 @@
       const trimmed = line.trim();
       if (!trimmed) continue;
 
-      // Embedded image OCR card: [[IMG:id]]
+      // Word Table block: [[TBL:id]] -> แสดงตารางจริงพร้อมเส้นขอบและเซลล์ที่ผสาน (colspan/rowspan)
+      const tblMatch = /^\[\[TBL:([^\]]+)\]\]$/.exec(trimmed);
+      if (tblMatch) {
+        const tbl = state.cleanedTables.find((t) => t.id === tblMatch[1]) || state.tables.find((t) => t.id === tblMatch[1]);
+        if (tbl) blocks.push(renderTableHtml(tbl, false));
+        continue;
+      }
+
+      // Embedded image block: [[IMG:id]] -> แสดงรูปภาพจริงบนหน้ากระดาษ A4 (+ การ์ด OCR ถ้ามี)
       const imgMatch = /^\[\[IMG:([^\]]+)\]\]$/.exec(trimmed);
       if (imgMatch) {
         const imgId = imgMatch[1];
         const img = state.images.find((i) => i.id === imgId);
         renderedImgIds.add(imgId);
-        if (img && img.ocrText) {
-          blocks.push(`
-            <div class="ocr-card">
-              <div class="ocr-card-head">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="#7C3AED"/></svg>
-                <span>ข้อความที่อ่านจากรูปภาพ (${esc(img.filename)} • Gemini OCR)</span>
-              </div>
-              <p class="ocr-card-text">${esc(img.ocrText)}</p>
-            </div>`);
-        } else if (img) {
-          blocks.push(`
-            <div class="ocr-card">
-              <div class="ocr-card-head">
-                <span>รูปภาพ ${esc(img.filename)} — กด “ประมวลผลด้วย Gemini AI” เพื่อดึงข้อความ OCR</span>
-              </div>
-            </div>`);
+        if (img) {
+          if (img.dataUrl) {
+            blocks.push(`
+              <figure class="a4-figure">
+                <img class="a4-embedded-img" src="${img.dataUrl}" alt="${esc(img.filename)}" />
+                <figcaption class="a4-figcap">${esc(img.filename)}</figcaption>
+              </figure>`);
+          }
+          if (img.ocrText) {
+            blocks.push(`
+              <div class="ocr-card">
+                <div class="ocr-card-head">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="#7C3AED"/></svg>
+                  <span>ข้อความที่อ่านจากรูปภาพ (${esc(img.filename)} • Gemini OCR)</span>
+                </div>
+                <p class="ocr-card-text">${esc(img.ocrText)}</p>
+              </div>`);
+          }
         }
         continue;
       }
@@ -570,20 +727,66 @@
       state.fileExt = data.ext;
       state.rawText = data.text || '';
       state.aiFormattedText = null;
+      state.originalDocxBase64 = data.ext === '.docx' ? base64 : null;
+      state.docProfile = data.profile || null;
+      state.userEditedText = false;
       state.images = data.images || [];
+      state.tables = data.tables || [];
       state.formulas = data.formulas || [];
       el.rawInput.value = state.rawText;
 
       const summaryParts = ['ไฟล์ถูกต้อง (0 Token)'];
+      if (state.tables.length) summaryParts.push(`พบตาราง ${state.tables.length} ตาราง`);
       if (state.images.length) summaryParts.push(`พบรูปภาพ ${state.images.length} รูป`);
       if (state.formulas.length) summaryParts.push(`พบสูตร ${state.formulas.length} สูตร`);
       setFileStatus(true, `✓ ${data.filename} (${formatBytes(data.sizeBytes)})`, summaryParts.join(' • '));
 
+      updatePreserveUiFromProfile();
       recomputeClientClean();
       showToast(`นำเข้าไฟล์ ${data.filename} สำเร็จ`, 'success');
     } catch (err) {
       setFileStatus(false, '✕ เกิดข้อผิดพลาดในการอัปโหลด', err.message);
       showToast(err.message, 'error');
+    }
+  }
+
+  function updatePreserveUiFromProfile() {
+    const p = state.docProfile;
+    if (!p) {
+      el.preserveBanner.hidden = true;
+      el.badgePreserve.textContent = 'อัตโนมัติ';
+      el.afterStatusBadge.textContent = 'จัดหน้า A4 เรียบร้อย';
+      el.badgeAiFormat.textContent = el.optAiFormat.checked ? 'เปิด' : 'คงเดิม';
+      return;
+    }
+
+    const fonts = Array.isArray(p.detectedFonts) ? p.detectedFonts : [];
+    const reasons = [];
+    if (p.hasMultipleFonts) {
+      reasons.push(`พบฟอนต์ ${fonts.length} รูปแบบ (${fonts.slice(0, 3).join(', ')}${fonts.length > 3 ? '…' : ''})`);
+    } else if (fonts.length === 1) {
+      reasons.push(`ฟอนต์ต้นฉบับ: ${fonts[0]}`);
+    }
+    if (p.hasGoodStructure) {
+      reasons.push('โครงสร้าง/ตารางจัดไว้ดีอยู่แล้ว');
+    }
+
+    if (p.hasMultipleFonts || p.hasGoodStructure) {
+      el.optPreserveOriginal.checked = true;
+      // ปิดการให้ AI รื้อโครงสร้างหน้ากระดาษใหม่อัตโนมัติ (ป้องกันโครงสร้างดีๆ เพี้ยน)
+      el.optAiFormat.checked = false;
+      el.badgeAiFormat.textContent = 'คงเดิม';
+      el.badgePreserve.textContent = p.hasMultipleFonts ? `คง ${fonts.length} ฟอนต์` : 'คงเดิม 100%';
+      el.afterStatusBadge.textContent = p.hasMultipleFonts
+        ? `คงฟอนต์ต้นฉบับ (${fonts.length} แบบ) & โครงสร้างเดิม`
+        : 'คงโครงสร้างต้นฉบับ 100%';
+      el.preserveBanner.hidden = false;
+      el.preserveBanner.textContent =
+        `คงรูปแบบต้นฉบับอัตโนมัติ: ${reasons.join(' • ')} — ระบบจะแก้ไขเฉพาะช่องว่างและจุดที่ผิด ไม่รื้อโครงสร้างหรือเปลี่ยนฟอนต์เพื่อป้องกันไฟล์เพี้ยน`;
+    } else {
+      el.preserveBanner.hidden = true;
+      el.badgePreserve.textContent = el.optPreserveOriginal.checked ? 'คงเดิม' : 'จัดใหม่';
+      el.badgeAiFormat.textContent = el.optAiFormat.checked ? 'เปิด' : 'คงเดิม';
     }
   }
 
@@ -617,6 +820,8 @@
             ocr: el.optAiOcr.checked,
             formula: el.optAiFormula.checked,
             formatA4: el.optAiFormat.checked,
+            preserveOriginalStructure:
+              el.optPreserveOriginal.checked || Boolean(state.docProfile && state.docProfile.hasGoodStructure),
           },
         }),
       });
@@ -691,7 +896,7 @@
   }
 
   function downloadTxt() {
-    const out = getActiveOutputText();
+    const out = getPlainExportText();
     const blob = new Blob([out], { type: 'text/plain;charset=utf-8' });
     const baseName = state.filename.replace(/\.[^.]+$/, '') || 'document';
     triggerDownload(blob, `${baseName}_cleaned.txt`);
@@ -700,21 +905,53 @@
 
   async function downloadDocx() {
     try {
+      const canPreserveInPlace =
+        el.optPreserveOriginal.checked &&
+        Boolean(state.originalDocxBase64) &&
+        !state.userEditedText &&
+        state.aiFormattedText === null;
+
+      const exportImages = state.images.map((i) => ({
+        id: i.id,
+        filename: i.filename,
+        mimeType: i.mimeType,
+        width: i.width,
+        height: i.height,
+        base64: i.base64,
+        ocrText: i.ocrText,
+      }));
+
+      const payload = canPreserveInPlace
+        ? {
+            filename: state.filename,
+            preserveOriginal: true,
+            originalBase64: state.originalDocxBase64,
+            cleanerOptions: getCleanerOptions(),
+          }
+        : {
+            filename: state.filename,
+            text: getActiveOutputText(),
+            images: exportImages,
+            tables: state.cleanedTables,
+            fontName: state.a4Font === 'auto' ? 'TH SarabunPSK' : state.a4Font,
+            marginPreset: state.a4Margin,
+          };
+
       const res = await fetch('/api/export/docx', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          filename: state.filename,
-          text: getActiveOutputText(),
-          fontName: state.a4Font,
-          marginPreset: state.a4Margin,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error('สร้างไฟล์ .docx ไม่สำเร็จ');
       const blob = await res.blob();
       const baseName = state.filename.replace(/\.[^.]+$/, '') || 'document';
       triggerDownload(blob, `${baseName}_formatted.docx`);
-      showToast('ดาวน์โหลดไฟล์ Word (.docx) ขนาด A4 เรียบร้อยแล้ว', 'success');
+      showToast(
+        canPreserveInPlace
+          ? 'ดาวน์โหลดไฟล์ .docx (คงฟอนต์และโครงสร้างต้นฉบับ 100%) เรียบร้อยแล้ว'
+          : 'ดาวน์โหลดไฟล์ Word (.docx) ขนาด A4 เรียบร้อยแล้ว',
+        'success'
+      );
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -785,14 +1022,25 @@
       });
     });
 
-    // Before pane switch + click-to-edit
+    // Before pane switch (ไม่สลับไป textarea อัตโนมัติเมื่อคลิกบนตารางหรือรูปภาพ เพื่อไม่ให้ตารางกลายเป็น [[TBL:...]])
     el.btnBeforeHighlight.addEventListener('click', () => setBeforeMode('highlight'));
     el.btnBeforeEdit.addEventListener('click', () => setBeforeMode('edit'));
-    el.beforeHighlightView.addEventListener('click', () => setBeforeMode('edit'));
+    el.beforeHighlightView.addEventListener('dblclick', (e) => {
+      if (e.target.closest('.a4-table-wrap, .before-img-inline')) return;
+      setBeforeMode('edit');
+    });
     el.rawInput.addEventListener('input', () => {
       state.rawText = el.rawInput.value;
       state.aiFormattedText = null;
+      state.userEditedText = true;
       recomputeClientClean();
+    });
+
+    el.optPreserveOriginal.addEventListener('change', () => {
+      el.badgePreserve.textContent = el.optPreserveOriginal.checked ? 'คงเดิม' : 'จัดใหม่';
+    });
+    el.optAiFormat.addEventListener('change', () => {
+      el.badgeAiFormat.textContent = el.optAiFormat.checked ? 'เปิด' : 'คงเดิม';
     });
 
     // After pane switch & tab badge toggle
@@ -874,18 +1122,25 @@
       });
     });
 
-    el.btnCopyText.addEventListener('click', () => copyToClipboard(getActiveOutputText(), 'คัดลอกข้อความที่จัดรูปแบบแล้ว'));
+    el.btnCopyText.addEventListener('click', () => copyToClipboard(getPlainExportText(), 'คัดลอกข้อความที่จัดรูปแบบแล้ว'));
     el.btnDownloadTxt.addEventListener('click', downloadTxt);
     el.btnDownloadDocx.addEventListener('click', downloadDocx);
 
     el.btnLoadSample.addEventListener('click', () => {
       state.rawText = SAMPLE_TEXT;
       state.aiFormattedText = null;
+      state.originalDocxBase64 = null;
+      state.docProfile = null;
+      state.userEditedText = false;
       state.filename = 'รายงานวิจัย_บทที่1.docx';
       state.fileExt = '.docx';
       state.images = SAMPLE_IMAGES.map((i) => ({ ...i }));
+      state.tables = [];
+      state.cleanedTables = [];
       state.formulas = [];
       el.rawInput.value = state.rawText;
+      el.optAiFormat.checked = true;
+      updatePreserveUiFromProfile();
       setFileStatus(true, '✓ รายงานวิจัย_บทที่1.docx (ตัวอย่าง)', 'ไฟล์ถูกต้อง (0 Token) • พบรูปภาพ 1 รูป, สูตร 1 สูตร');
       recomputeClientClean();
       showToast('โหลดเอกสารตัวอย่างเรียบร้อยแล้ว', 'success');

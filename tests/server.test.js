@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
 const { handleRequest } = require('../server');
 const { buildDocx, parseDocx } = require('../lib/docx');
+const { processWithGemini } = require('../lib/gemini');
 
 function invoke(method, url, bodyObj, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
@@ -87,4 +88,55 @@ test('HTTP Handler Integration: Static UI, Status, Upload Validation & DOCX Expo
   // 5. ตรวจสอบ parseDocx ตรงกับ buffer
   const direct = parseDocx(buildDocx({ text: 'ทดสอบ' }));
   assert.equal(direct.text, 'ทดสอบ');
+});
+
+test('Gemini Interactions v1 payload ใช้ user_input step และ response_format แบบ v1 ถูกต้อง', async () => {
+  const originalFetch = global.fetch;
+  let capturedBody = null;
+  global.fetch = async (_url, opts) => {
+    capturedBody = JSON.parse(opts.body);
+    return {
+      ok: true,
+      async json() {
+        return {
+          steps: [
+            {
+              type: 'model_output',
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    formattedText: '# 1. บทคัดย่อ\n\tทดสอบสำเร็จ',
+                    ocrResults: [],
+                    formulas: [{ latex: 'E=mc^2', description: 'พลังงาน', source: 'text-formula' }],
+                    layoutNotes: ['จัดหัวข้อและย่อหน้าเรียบร้อย'],
+                  }),
+                },
+              ],
+            },
+          ],
+          usage: { total_input_tokens: 120, total_output_tokens: 45, total_tokens: 165 },
+        };
+      },
+    };
+  };
+
+  try {
+    const res = await processWithGemini({
+      apiKey: 'test-key',
+      model: 'gemini-3.5-flash-lite',
+      text: '1. บทคัดย่อ ทดสอบ',
+      images: [{ id: 'img1', filename: 'eq.png', mimeType: 'image/png', base64: 'AAAA' }],
+    });
+    assert.equal(capturedBody.input[0].type, 'user_input');
+    assert.equal(capturedBody.input[0].content[0].type, 'text');
+    assert.equal(capturedBody.input[0].content[2].type, 'image');
+    assert.equal(capturedBody.response_format.type, 'text');
+    assert.equal(capturedBody.response_format.mime_type, 'application/json');
+    assert.equal(capturedBody.response_format.schema.type, 'object');
+    assert.equal(res.formattedText, '# 1. บทคัดย่อ\n\tทดสอบสำเร็จ');
+    assert.equal(res.usage.total_tokens, 165);
+  } finally {
+    global.fetch = originalFetch;
+  }
 });

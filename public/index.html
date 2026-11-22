@@ -90,6 +90,8 @@
             <div id="fileStatusTitle" class="file-chip-title">✓ รายงานวิจัย_บทที่1.docx (ตัวอย่าง)</div>
             <div id="fileStatusSub" class="file-chip-sub">ไฟล์ถูกต้อง (0 Token) • พบรูปภาพ 1 รูป, สูตร 1 สูตร</div>
           </div>
+
+          <div id="preserveBanner" class="preserve-banner" hidden></div>
         </section>
 
         <!-- 2. Client-Side Cleaning Rules (3.1, 3.2, 3.3) -->
@@ -135,6 +137,15 @@
               </span>
               <span id="badgeThai" class="badge badge--success">0 จุด</span>
             </label>
+
+            <label class="toggle-row toggle-row--protect" title="คงฟอนต์ต้นฉบับทุกแบบและคงโครงสร้าง/ตารางเดิมไว้ 100% เมื่อส่งออก .docx">
+              <span class="toggle-left">
+                <input id="optPreserveOriginal" type="checkbox" class="switch-input" checked />
+                <span class="switch-track"><span class="switch-knob"></span></span>
+                <span class="toggle-label">คงฟอนต์และโครงสร้างต้นฉบับ</span>
+              </span>
+              <span id="badgePreserve" class="badge badge--brand">อัตโนมัติ</span>
+            </label>
           </div>
         </section>
 
@@ -172,7 +183,7 @@
                 <span class="switch-track"><span class="switch-knob"></span></span>
                 <span class="toggle-label">AI จัดโครงสร้างหน้ากระดาษ A4</span>
               </span>
-              <span class="badge badge--ai">เปิด</span>
+              <span id="badgeAiFormat" class="badge badge--ai">เปิด</span>
             </label>
           </div>
 
@@ -277,8 +288,8 @@
                   <span class="badge badge--ai">สระลอย / คำไทย</span>
                 </div>
 
-                <!-- Highlighted View (Click to edit or switch to textarea) -->
-                <div id="beforeHighlightView" class="before-highlight-box" title="คลิกเพื่อสลับเป็นโหมดพิมพ์/แก้ไขข้อความ"></div>
+                <!-- Highlighted View (Double-click text to edit; table cells edit directly in place) -->
+                <div id="beforeHighlightView" class="before-highlight-box" title="คลิกในช่องตารางเพื่อแก้ไขได้โดยตรง หรือกดปุ่ม “พิมพ์/แก้ไข” ด้านบนเพื่อแก้ไขข้อความ"></div>
 
                 <!-- Raw Editable Textarea -->
                 <textarea
@@ -335,6 +346,7 @@
                 <div class="form-field">
                   <label for="a4FontSelect">ฟอนต์สำหรับแสดงผลและส่งออก Word (.docx)</label>
                   <select id="a4FontSelect" class="input-control">
+                    <option value="auto">คงฟอนต์ตามต้นฉบับอัตโนมัติ (แนะนำเมื่อมีหลายฟอนต์)</option>
                     <option value="IBM Plex Sans Thai">IBM Plex Sans Thai (ทันสมัย อ่านง่ายบนเว็บ)</option>
                     <option value="TH SarabunPSK">TH SarabunPSK / Sarabun (มาตรฐานราชการและรายงานไทย)</option>
                   </select>

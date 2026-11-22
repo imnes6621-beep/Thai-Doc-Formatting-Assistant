@@ -2,7 +2,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { validateUpload, parseDocx, buildDocx, MAX_FILE_BYTES } = require('./lib/docx');
+const { validateUpload, parseDocx, buildDocx, cleanDocxInPlace, MAX_FILE_BYTES } = require('./lib/docx');
 const { processWithGemini, ALLOWED_MODELS } = require('./lib/gemini');
 
 const ROOT_DIR = __dirname;
@@ -157,6 +157,8 @@ async function handleApi(req, res, urlPath) {
         text: parsed.text,
         formulas: parsed.formulas,
         images: parsed.images,
+        tables: parsed.tables || [],
+        profile: parsed.profile || null,
       });
     }
 
@@ -188,17 +190,26 @@ async function handleApi(req, res, urlPath) {
     });
   }
 
-  // 3. ส่งออกไฟล์ .docx ขนาดมาตรฐาน A4 พร้อมสูตร Word Equation (OMML)
+  // 3. ส่งออกไฟล์ .docx ขนาดมาตรฐาน A4 (รองรับโหมดคงฟอนต์และรูปแบบต้นฉบับ 100% แบบ In-Place)
   if (req.method === 'POST' && urlPath === '/api/export/docx') {
     const body = await readJsonBody(req);
     const text = String(body.text || '');
     const rawName = String(body.filename || 'formatted-document').replace(/\.[^.]+$/, '');
     const safeDownloadName = rawName.replace(/[^A-Za-z0-9ก-๙ _-]/g, '_') || 'formatted-document';
-    const docxBuf = buildDocx({
-      text,
-      fontName: body.fontName || 'TH SarabunPSK',
-      marginPreset: body.marginPreset || 'standard',
-    });
+
+    let docxBuf;
+    if (body.preserveOriginal && typeof body.originalBase64 === 'string' && body.originalBase64.length > 0) {
+      const originalBuf = Buffer.from(body.originalBase64, 'base64');
+      docxBuf = cleanDocxInPlace(originalBuf, body.cleanerOptions || {});
+    } else {
+      docxBuf = buildDocx({
+        text,
+        images: Array.isArray(body.images) ? body.images : [],
+        tables: Array.isArray(body.tables) ? body.tables : [],
+        fontName: body.fontName || 'TH SarabunPSK',
+        marginPreset: body.marginPreset || 'standard',
+      });
+    }
 
     res.writeHead(200, {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
