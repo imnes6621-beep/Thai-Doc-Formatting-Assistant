@@ -1,0 +1,13 @@
+{
+  "name": "thai-doc-formatting-assistant",
+  "version": "1.0.0",
+  "description": "Thai Doc & Formatting Assistant — เว็บแก้ไขและจัดรูปแบบไฟล์เอกสารภาษาไทย พร้อม Client-Side Whitespace Cleaner, Word .docx / OMML LaTeX และ Gemini AI OCR",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
