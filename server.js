@@ -103,6 +103,7 @@ function serveStatic(req, res, urlPath) {
   res.writeHead(200, {
     'Content-Type': contentType,
     'Content-Length': data.length,
+    'Cache-Control': 'no-cache, no-store, must-revalidate',
   });
   res.end(data);
 }

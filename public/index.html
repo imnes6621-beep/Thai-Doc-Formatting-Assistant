@@ -8,15 +8,15 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="/css/styles.css" />
+  <link rel="stylesheet" href="/css/styles.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- ==================== TOP NAVIGATION BAR ==================== -->
-    <header class="topbar">
+    <!-- ==================== WORD-STYLE TOP TITLE BAR & TABS ==================== -->
+    <header class="word-topbar">
       <div class="brand-group">
         <div class="logo-box" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             <polyline points="14 2 14 8 20 8" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             <line x1="8" y1="13" x2="16" y2="13" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
@@ -25,12 +25,12 @@
         </div>
         <div class="brand-titles">
           <h1 class="brand-name">Thai Doc &amp; Formatting Assistant</h1>
-          <p class="brand-sub">เว็บแก้ไขและจัดรูปแบบไฟล์เอกสารภาษาไทย • Client-Side + Gemini AI</p>
+          <span class="brand-sub">Word-Style A4 • Client-Side + Gemini AI</span>
         </div>
       </div>
 
-      <nav class="mode-tabs" role="tablist" aria-label="โหมดการทำงาน">
-        <button class="mode-tab is-active" data-tab="preview" role="tab" aria-selected="true">จัดรูปแบบ &amp; Live Preview</button>
+      <nav class="mode-tabs" role="tablist" aria-label="แถบเครื่องมือหลัก">
+        <button class="mode-tab is-active" data-tab="preview" role="tab" aria-selected="true">หน้าแรก (Before / After A4)</button>
         <button class="mode-tab" data-tab="ai-ocr" role="tab" aria-selected="false">AI จัดหน้า &amp; OCR</button>
         <button class="mode-tab" data-tab="latex" role="tab" aria-selected="false">สูตรคณิตศาสตร์ (LaTeX)</button>
       </nav>
@@ -41,23 +41,23 @@
           <span id="apiStatusText">กำลังตรวจสอบ API...</span>
         </button>
 
-        <button id="btnTopUpload" class="btn btn--secondary" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+        <button id="btnTopUpload" class="btn btn--top-ghost" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             <polyline points="17 8 12 3 7 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             <line x1="12" y1="3" x2="12" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <span>อัปโหลด .txt / .docx</span>
+          <span>เปิดไฟล์ .docx / .txt</span>
         </button>
 
         <div class="dropdown">
-          <button id="btnTopExport" class="btn btn--primary" type="button" aria-haspopup="true" aria-expanded="false">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+          <button id="btnTopExport" class="btn btn--top-accent" type="button" aria-haspopup="true" aria-expanded="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
               <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
               <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span>ส่งออกไฟล์ ▾</span>
+            <span>บันทึก / ส่งออก ▾</span>
           </button>
           <div id="exportMenu" class="dropdown-menu" hidden>
             <button type="button" data-export="docx">ดาวน์โหลด Word (.docx • A4)</button>
@@ -68,363 +68,379 @@
       </div>
     </header>
 
-    <!-- ==================== BODY (SIDEBAR + MAIN WORKSPACE) ==================== -->
-    <div class="body-row">
-      <!-- LEFT CONTROL SIDEBAR -->
-      <aside class="sidebar">
-        <!-- 1. File Upload & Pre-Validation -->
-        <section class="sidebar-section">
-          <h2 class="sidebar-title">1. นำเข้าไฟล์เอกสาร (.txt, .docx)</h2>
-          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="อัปโหลดไฟล์เอกสารหรือรูปภาพ">
-            <input id="fileInput" type="file" accept=".txt,.docx,.png,.jpg,.jpeg,.webp" hidden />
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <polyline points="17 8 12 3 7 8" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <line x1="12" y1="3" x2="12" y2="15" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <div class="dropzone-main">ลากไฟล์มาวาง หรือคลิกเพื่อเลือกไฟล์</div>
-            <div class="dropzone-sub">รองรับ .docx, .txt และรูปภาพ (.png, .jpg)</div>
+    <!-- ==================== WORD-STYLE TOP RIBBON TOOLBAR ==================== -->
+    <section class="word-ribbon" aria-label="แถบเครื่องมือ Ribbon">
+      <div class="ribbon-groups">
+        <!-- GROUP 1: ไฟล์ & ส่งออก -->
+        <div class="ribbon-group ribbon-group--file">
+          <div class="ribbon-group-body">
+            <div id="dropzone" class="ribbon-dropzone" tabindex="0" role="button" aria-label="อัปโหลดไฟล์เอกสารหรือรูปภาพ">
+              <input id="fileInput" type="file" accept=".txt,.docx,.png,.jpg,.jpeg,.webp" hidden />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <polyline points="17 8 12 3 7 8" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <line x1="12" y1="3" x2="12" y2="15" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="ribbon-drop-label">ลาก/เปิดไฟล์<br/><small>.docx .txt รูป</small></span>
+            </div>
+
+            <div class="ribbon-file-stack">
+              <div id="fileStatusCard" class="file-chip file-chip--ok file-chip--compact">
+                <div id="fileStatusTitle" class="file-chip-title">✓ รายงานวิจัย_บทที่1.docx (ตัวอย่าง)</div>
+                <div id="fileStatusSub" class="file-chip-sub">ไฟล์ถูกต้อง (0 Token) • รูป 1, สูตร 1</div>
+              </div>
+              <div class="ribbon-btn-row">
+                <button id="btnCopyText" class="btn btn--secondary btn--xs" type="button" title="คัดลอกข้อความที่จัดรูปแบบแล้ว">คัดลอก</button>
+                <button id="btnDownloadTxt" class="btn btn--secondary btn--xs" type="button" title="ดาวน์โหลดไฟล์ .txt">.txt</button>
+                <button id="btnDownloadDocx" class="btn btn--primary btn--xs" type="button" title="ดาวน์โหลดไฟล์ Word .docx ขนาด A4">.docx</button>
+                <button id="btnLoadSample" class="btn btn--ghost btn--xs" type="button" title="โหลดเอกสารตัวอย่าง">ตัวอย่าง</button>
+                <button id="btnClearAll" class="btn btn--ghost btn--xs" type="button" title="ล้างข้อความ รูปภาพ และตารางทั้งหมด">ล้าง</button>
+              </div>
+            </div>
           </div>
+          <div class="ribbon-group-caption">ไฟล์และคลิปบอร์ด</div>
+        </div>
 
-          <div id="fileStatusCard" class="file-chip file-chip--ok">
-            <div id="fileStatusTitle" class="file-chip-title">✓ รายงานวิจัย_บทที่1.docx (ตัวอย่าง)</div>
-            <div id="fileStatusSub" class="file-chip-sub">ไฟล์ถูกต้อง (0 Token) • พบรูปภาพ 1 รูป, สูตร 1 สูตร</div>
-          </div>
+        <div class="ribbon-divider" aria-hidden="true"></div>
 
-          <div id="preserveBanner" class="preserve-banner" hidden></div>
-        </section>
-
-        <!-- 2. Client-Side Cleaning Rules (3.1, 3.2, 3.3) -->
-        <section class="sidebar-section">
-          <div class="sidebar-head-row">
-            <h2 class="sidebar-title">2. จัดระเบียบช่องว่าง (Client-Side)</h2>
-            <span class="badge badge--success">0 Token</span>
-          </div>
-
-          <div class="toggle-list">
-            <label class="toggle-row">
-              <span class="toggle-left">
-                <input id="optDouble" type="checkbox" class="switch-input" checked />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-                <span class="toggle-label">ลบ Spacebar ซ้ำ (≥ 2 เคาะ)</span>
-              </span>
-              <span id="badgeDouble" class="badge badge--success">0 จุด</span>
+        <!-- GROUP 2: จัดระเบียบช่องว่าง (Client-Side • 0 Token) -->
+        <div class="ribbon-group ribbon-group--clean">
+          <div class="ribbon-group-body ribbon-toggles-grid">
+            <label class="toggle-chip">
+              <input id="optDouble" type="checkbox" class="switch-input" checked />
+              <span class="switch-track switch-track--sm"><span class="switch-knob"></span></span>
+              <span class="toggle-label">Spacebar ซ้ำ</span>
+              <span id="badgeDouble" class="badge badge--success">0</span>
             </label>
 
-            <label class="toggle-row">
-              <span class="toggle-left">
-                <input id="optLeading" type="checkbox" class="switch-input" checked />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-                <span class="toggle-label">แปลงเว้นวรรคต้นบรรทัดเป็น Tab</span>
-              </span>
-              <span id="badgeLeading" class="badge badge--success">0 จุด</span>
+            <label class="toggle-chip">
+              <input id="optLeading" type="checkbox" class="switch-input" checked />
+              <span class="switch-track switch-track--sm"><span class="switch-knob"></span></span>
+              <span class="toggle-label">ต้นบรรทัด→Tab</span>
+              <span id="badgeLeading" class="badge badge--success">0</span>
             </label>
 
-            <label class="toggle-row">
-              <span class="toggle-left">
-                <input id="optTrailing" type="checkbox" class="switch-input" checked />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-                <span class="toggle-label">ลบเว้นวรรคท้ายบรรทัด</span>
-              </span>
-              <span id="badgeTrailing" class="badge badge--success">0 จุด</span>
+            <label class="toggle-chip">
+              <input id="optTrailing" type="checkbox" class="switch-input" checked />
+              <span class="switch-track switch-track--sm"><span class="switch-knob"></span></span>
+              <span class="toggle-label">ท้ายบรรทัด</span>
+              <span id="badgeTrailing" class="badge badge--success">0</span>
             </label>
 
-            <label class="toggle-row">
-              <span class="toggle-left">
-                <input id="optThai" type="checkbox" class="switch-input" checked />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-                <span class="toggle-label">แก้สระลอย / วรรณยุกต์ซ้อน</span>
-              </span>
-              <span id="badgeThai" class="badge badge--success">0 จุด</span>
+            <label class="toggle-chip">
+              <input id="optThai" type="checkbox" class="switch-input" checked />
+              <span class="switch-track switch-track--sm"><span class="switch-knob"></span></span>
+              <span class="toggle-label">แก้สระลอย</span>
+              <span id="badgeThai" class="badge badge--success">0</span>
             </label>
 
-            <label class="toggle-row toggle-row--protect" title="คงฟอนต์ต้นฉบับทุกแบบและคงโครงสร้าง/ตารางเดิมไว้ 100% เมื่อส่งออก .docx">
-              <span class="toggle-left">
-                <input id="optPreserveOriginal" type="checkbox" class="switch-input" checked />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-                <span class="toggle-label">คงฟอนต์และโครงสร้างต้นฉบับ</span>
-              </span>
+            <label class="toggle-chip toggle-chip--protect" title="คงฟอนต์ต้นฉบับทุกแบบและคงโครงสร้าง/ตารางเดิมไว้ 100% เมื่อส่งออก .docx">
+              <input id="optPreserveOriginal" type="checkbox" class="switch-input" checked />
+              <span class="switch-track switch-track--sm"><span class="switch-knob"></span></span>
+              <span class="toggle-label">คงฟอนต์และโครงสร้างเดิม</span>
               <span id="badgePreserve" class="badge badge--brand">อัตโนมัติ</span>
             </label>
           </div>
-        </section>
+          <div class="ribbon-group-caption">จัดระเบียบช่องว่าง • Client-Side <span class="badge badge--success badge--tiny">0 Token</span></div>
+        </div>
 
-        <!-- 3. Gemini AI & OCR Card (3.5, 3.6, 3.7) -->
-        <section class="ai-card">
-          <div class="ai-card-head">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="#7C3AED"/>
-            </svg>
-            <h2 class="ai-card-title">3. Gemini AI &amp; OCR</h2>
-          </div>
+        <div class="ribbon-divider" aria-hidden="true"></div>
 
-          <div class="toggle-list">
-            <label class="toggle-row toggle-row--ai">
-              <span class="toggle-left">
+        <!-- GROUP 3: Gemini AI & OCR -->
+        <div class="ribbon-group ribbon-group--ai">
+          <div class="ribbon-group-body ribbon-ai-body">
+            <div class="ribbon-ai-toggles">
+              <label class="toggle-chip toggle-chip--ai">
                 <input id="optAiOcr" type="checkbox" class="switch-input switch-input--ai" checked />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-                <span class="toggle-label">OCR อ่านข้อความจากรูปภาพ</span>
-              </span>
-              <span id="badgeImages" class="badge badge--ai">1 รูป</span>
-            </label>
+                <span class="switch-track switch-track--sm"><span class="switch-knob"></span></span>
+                <span class="toggle-label">OCR</span>
+                <span id="badgeImages" class="badge badge--ai">1</span>
+              </label>
 
-            <label class="toggle-row toggle-row--ai">
-              <span class="toggle-left">
+              <label class="toggle-chip toggle-chip--ai">
                 <input id="optAiFormula" type="checkbox" class="switch-input switch-input--ai" checked />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-                <span class="toggle-label">อ่านสูตร &amp; แปลงเป็น LaTeX</span>
-              </span>
-              <span id="badgeFormulas" class="badge badge--ai">1 สูตร</span>
-            </label>
+                <span class="switch-track switch-track--sm"><span class="switch-knob"></span></span>
+                <span class="toggle-label">LaTeX</span>
+                <span id="badgeFormulas" class="badge badge--ai">1</span>
+              </label>
 
-            <label class="toggle-row toggle-row--ai">
-              <span class="toggle-left">
+              <label class="toggle-chip toggle-chip--ai">
                 <input id="optAiFormat" type="checkbox" class="switch-input switch-input--ai" checked />
-                <span class="switch-track"><span class="switch-knob"></span></span>
-                <span class="toggle-label">AI จัดโครงสร้างหน้ากระดาษ A4</span>
-              </span>
-              <span id="badgeAiFormat" class="badge badge--ai">เปิด</span>
-            </label>
-          </div>
-
-          <div class="model-select-row">
-            <label for="aiModelSelect" class="model-label">โมเดล Gemini:</label>
-            <select id="aiModelSelect" class="model-select">
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (ประหยัด/เร็ว)</option>
-              <option value="gemini-4-hydrogen">gemini-4-hydrogen (สมดุล)</option>
-              <option value="gemini-4-argon">gemini-4-argon (วิเคราะห์ละเอียด)</option>
-            </select>
-          </div>
-
-          <button id="btnRunGemini" class="btn btn--ai btn--full" type="button">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="#FFFFFF"/>
-            </svg>
-            <span id="btnRunGeminiLabel">ประมวลผลด้วย Gemini AI</span>
-          </button>
-
-          <p class="ai-note">เรียกใช้ API เฉพาะเมื่อกดปุ่มนี้ (ประหยัด Token)</p>
-        </section>
-      </aside>
-
-      <!-- ==================== MAIN WORKSPACE ==================== -->
-      <main class="workspace">
-        <!-- Summary & Action Toolbar -->
-        <div class="toolbar">
-          <div class="stats-row">
-            <div class="stat-pill">
-              <span class="dot dot--success"></span>
-              <span class="stat-label">ลบ Spacebar ซ้ำ:</span>
-              <strong id="statDouble" class="stat-value">0</strong>
+                <span class="switch-track switch-track--sm"><span class="switch-knob"></span></span>
+                <span class="toggle-label">จัดหน้า A4</span>
+                <span id="badgeAiFormat" class="badge badge--ai">เปิด</span>
+              </label>
             </div>
-            <div class="stat-pill">
-              <span class="dot dot--brand"></span>
-              <span class="stat-label">แปลง Tab:</span>
-              <strong id="statLeading" class="stat-value">0</strong>
-            </div>
-            <div class="stat-pill">
-              <span class="dot dot--warn"></span>
-              <span class="stat-label">ท้ายบรรทัด:</span>
-              <strong id="statTrailing" class="stat-value">0</strong>
-            </div>
-            <div class="stat-pill">
-              <span class="dot dot--ai"></span>
-              <span class="stat-label">สูตร LaTeX:</span>
-              <strong id="statFormulas" class="stat-value">0</strong>
+
+            <div class="ribbon-ai-run">
+              <select id="aiModelSelect" class="ribbon-select" aria-label="เลือกโมเดล Gemini">
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+                <option value="gemini-4-argon">gemini-4-argon</option>
+              </select>
+              <button id="btnRunGemini" class="btn btn--ai btn--xs" type="button" title="เรียกใช้ Gemini API เฉพาะเมื่อกดปุ่มนี้ (ประหยัด Token)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="#FFFFFF"/>
+                </svg>
+                <span id="btnRunGeminiLabel">ประมวลผล AI</span>
+              </button>
             </div>
           </div>
+          <div class="ribbon-group-caption ribbon-group-caption--ai">Gemini AI &amp; OCR</div>
+        </div>
 
-          <div class="quick-actions">
-            <button id="btnLoadSample" class="btn btn--ghost" type="button" title="โหลดเอกสารตัวอย่าง">ตัวอย่าง</button>
-            <button id="btnCopyText" class="btn btn--secondary" type="button">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="2"/>
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="2"/>
-              </svg>
-              <span>คัดลอกข้อความ</span>
-            </button>
-            <button id="btnDownloadTxt" class="btn btn--secondary" type="button">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              </svg>
-              <span>ดาวน์โหลด .txt</span>
-            </button>
-            <button id="btnDownloadDocx" class="btn btn--primary" type="button">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                <polyline points="7 10 12 15 17 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                <line x1="12" y1="15" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-              </svg>
-              <span>ดาวน์โหลด .docx</span>
-            </button>
+        <div class="ribbon-divider" aria-hidden="true"></div>
+
+        <!-- GROUP 4: หน้ากระดาษ A4 (Page Setup) -->
+        <div class="ribbon-group ribbon-group--page">
+          <div class="ribbon-group-body ribbon-page-body">
+            <div class="ribbon-field">
+              <label for="a4FontQuick">ฟอนต์</label>
+              <select id="a4FontQuick" class="ribbon-select">
+                <option value="auto">ตามต้นฉบับ</option>
+                <option value="IBM Plex Sans Thai">IBM Plex Sans Thai</option>
+                <option value="TH SarabunPSK">TH SarabunPSK</option>
+              </select>
+            </div>
+            <div class="ribbon-field-row">
+              <select id="a4MarginQuick" class="ribbon-select" aria-label="ระยะขอบกระดาษ A4" title="ระยะขอบกระดาษ A4">
+                <option value="standard">ขอบปกติ 1"</option>
+                <option value="thai-academic">ขอบรายงาน 1.5"/1"</option>
+              </select>
+              <select id="a4ZoomSelect" class="ribbon-select" aria-label="ขนาดแสดงผลกระดาษ A4" title="ขนาดแสดงผลกระดาษ A4">
+                <option value="fit">พอดี 2 หน้า</option>
+                <option value="85">ซูม 85%</option>
+                <option value="100">A4 เต็ม 100%</option>
+              </select>
+            </div>
+          </div>
+          <div class="ribbon-group-caption">เค้าโครงกระดาษ A4</div>
+        </div>
+      </div>
+
+      <!-- SUB-RIBBON LIVE STATS & PRESERVE NOTICE BAR -->
+      <div class="ribbon-infobar">
+        <div class="stats-row">
+          <div class="stat-pill">
+            <span class="dot dot--success"></span>
+            <span class="stat-label">ลบ Spacebar ซ้ำ:</span>
+            <strong id="statDouble" class="stat-value">0</strong>
+          </div>
+          <div class="stat-pill">
+            <span class="dot dot--brand"></span>
+            <span class="stat-label">แปลง Tab:</span>
+            <strong id="statLeading" class="stat-value">0</strong>
+          </div>
+          <div class="stat-pill">
+            <span class="dot dot--warn"></span>
+            <span class="stat-label">ท้ายบรรทัด:</span>
+            <strong id="statTrailing" class="stat-value">0</strong>
+          </div>
+          <div class="stat-pill">
+            <span class="dot dot--ai"></span>
+            <span class="stat-label">สูตร LaTeX:</span>
+            <strong id="statFormulas" class="stat-value">0</strong>
           </div>
         </div>
 
-        <!-- TAB PANEL 1: SPLIT-SCREEN LIVE PREVIEW (BEFORE / AFTER) -->
-        <section id="panelPreview" class="tab-panel is-active">
-          <div class="split-grid">
-            <!-- LEFT PANE: BEFORE -->
-            <div class="pane">
-              <div class="pane-header">
-                <div class="pane-header-left">
-                  <h3 class="pane-title">ต้นฉบับ (Before)</h3>
-                  <span id="beforeIssueBadge" class="badge badge--danger">พบจุดผิดพลาด 0 จุด</span>
-                </div>
-                <div class="pane-header-right">
-                  <div class="mini-switch">
-                    <button id="btnBeforeHighlight" class="mini-switch-btn is-active" type="button">ไฮไลต์จุดผิด</button>
-                    <button id="btnBeforeEdit" class="mini-switch-btn" type="button">พิมพ์/แก้ไข</button>
-                  </div>
-                  <span id="fileExtBadge" class="badge badge--neutral">.docx</span>
-                </div>
+        <div class="legend-row">
+          <span class="badge badge--danger">· · · Spacebar ซ้ำ/ท้ายบรรทัด</span>
+          <span class="badge badge--warn">␣␣␣␣ ต้นบรรทัด→Tab</span>
+          <span class="badge badge--ai">สระลอย/คำไทย</span>
+        </div>
+      </div>
+
+      <div id="preserveBanner" class="preserve-banner preserve-banner--strip" hidden></div>
+    </section>
+
+    <!-- ==================== WORD-STYLE DUAL A4 WORKSPACE ==================== -->
+    <main class="workspace workspace--word">
+      <!-- TAB PANEL 1: SIDE-BY-SIDE A4 PAPER (BEFORE LEFT / AFTER RIGHT) -->
+      <section id="panelPreview" class="tab-panel is-active">
+        <div id="a4Desk" class="a4-desk a4-desk--fit">
+          <!-- ===== LEFT A4 COLUMN: BEFORE (ต้นฉบับ) ===== -->
+          <div class="a4-column">
+            <div class="a4-column-bar">
+              <div class="a4-col-left">
+                <span class="a4-col-tag a4-col-tag--before">BEFORE</span>
+                <h3 class="pane-title">ต้นฉบับ (กระดาษ A4)</h3>
+                <span id="beforeIssueBadge" class="badge badge--danger">พบจุดผิดพลาด 0 จุด</span>
+                <span id="fileExtBadge" class="badge badge--neutral">.docx</span>
               </div>
-
-              <div class="pane-body">
-                <div class="legend-row">
-                  <span class="badge badge--danger">· · · Spacebar ซ้ำ / ท้ายบรรทัด</span>
-                  <span class="badge badge--warn">␣␣␣␣ เว้นวรรคต้นบรรทัด</span>
-                  <span class="badge badge--ai">สระลอย / คำไทย</span>
+              <div class="a4-col-right">
+                <div class="mini-switch">
+                  <button id="btnBeforeHighlight" class="mini-switch-btn is-active" type="button">ไฮไลต์จุดผิด</button>
+                  <button id="btnBeforeEdit" class="mini-switch-btn" type="button">พิมพ์/แก้ไข</button>
                 </div>
-
-                <!-- Highlighted View (Double-click text to edit; table cells edit directly in place) -->
-                <div id="beforeHighlightView" class="before-highlight-box" title="คลิกในช่องตารางเพื่อแก้ไขได้โดยตรง หรือกดปุ่ม “พิมพ์/แก้ไข” ด้านบนเพื่อแก้ไขข้อความ"></div>
-
-                <!-- Raw Editable Textarea -->
-                <textarea
-                  id="rawInput"
-                  class="raw-textarea"
-                  spellcheck="false"
-                  placeholder="วางข้อความภาษาไทยที่นี่ หรืออัปโหลดไฟล์ .txt / .docx จากแถบด้านซ้าย..."
-                  hidden
-                ></textarea>
-
-                <!-- Embedded Images detected in .docx or uploaded -->
-                <div id="beforeImagesTray" class="embedded-tray"></div>
               </div>
             </div>
 
-            <!-- RIGHT PANE: AFTER (LIVE PREVIEW A4) -->
-            <div class="pane pane--subtle">
-              <div class="pane-header pane-header--white">
-                <div class="pane-header-left">
-                  <h3 class="pane-title">ผลลัพธ์หลังแก้ไข (After • Live Preview)</h3>
-                  <span id="afterStatusBadge" class="badge badge--success">จัดหน้า A4 เรียบร้อย</span>
-                </div>
-                <div class="pane-header-right">
-                  <label class="inline-check" title="แสดงสัญลักษณ์ Tab → ที่ต้นย่อหน้า">
-                    <input id="optShowTabBadge" type="checkbox" checked />
-                    <span>แสดง Tab</span>
-                  </label>
-                  <div class="mini-switch">
-                    <button id="btnAfterA4" class="mini-switch-btn is-active" type="button">กระดาษ A4</button>
-                    <button id="btnAfterPlain" class="mini-switch-btn" type="button">ข้อความล้วน</button>
-                  </div>
+            <div class="word-ruler" aria-hidden="true">
+              <span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10</span><span>12</span><span>14</span><span>16</span><span>18</span><span>20 cm</span>
+            </div>
+
+            <div id="beforePaper" class="a4-paper a4-paper--before">
+              <!-- Highlighted View directly on A4 Sheet -->
+              <div
+                id="beforeHighlightView"
+                class="before-highlight-box before-highlight-box--paper"
+                title="คลิกในช่องตารางเพื่อแก้ไขได้โดยตรง หรือกดปุ่ม “พิมพ์/แก้ไข” ด้านบนเพื่อแก้ไขข้อความ"
+              ></div>
+
+              <!-- Raw Editable Textarea directly on A4 Sheet -->
+              <textarea
+                id="rawInput"
+                class="raw-textarea raw-textarea--paper"
+                spellcheck="false"
+                placeholder="วางข้อความภาษาไทยที่นี่ หรือลากไฟล์ .txt / .docx วางบนแถบ Ribbon ด้านบน..."
+                hidden
+              ></textarea>
+
+              <div class="a4-page-footer" aria-hidden="true">
+                <span>ต้นฉบับ (Before)</span>
+                <span>A4 • 210 × 297 มม.</span>
+              </div>
+            </div>
+
+            <!-- Embedded Images detected in .docx or uploaded -->
+            <div id="beforeImagesTray" class="embedded-tray embedded-tray--paper"></div>
+          </div>
+
+          <!-- ===== RIGHT A4 COLUMN: AFTER (ผลลัพธ์หลังแก้ไข) ===== -->
+          <div class="a4-column">
+            <div class="a4-column-bar">
+              <div class="a4-col-left">
+                <span class="a4-col-tag a4-col-tag--after">AFTER</span>
+                <h3 class="pane-title">ผลลัพธ์หลังแก้ไข (กระดาษ A4)</h3>
+                <span id="afterStatusBadge" class="badge badge--success">จัดหน้า A4 เรียบร้อย</span>
+              </div>
+              <div class="a4-col-right">
+                <label class="inline-check" title="แสดงสัญลักษณ์ Tab → ที่ต้นย่อหน้า">
+                  <input id="optShowTabBadge" type="checkbox" checked />
+                  <span>แสดง Tab</span>
+                </label>
+                <div class="mini-switch">
+                  <button id="btnAfterA4" class="mini-switch-btn is-active" type="button">กระดาษ A4</button>
+                  <button id="btnAfterPlain" class="mini-switch-btn" type="button">ข้อความล้วน</button>
                 </div>
               </div>
+            </div>
 
-              <div class="pane-body pane-body--a4">
-                <article id="a4Sheet" class="a4-sheet">
-                  <!-- Rendered dynamically by app.js -->
-                </article>
-                <pre id="plainAfterView" class="plain-after-view" hidden></pre>
+            <div class="word-ruler" aria-hidden="true">
+              <span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10</span><span>12</span><span>14</span><span>16</span><span>18</span><span>20 cm</span>
+            </div>
+
+            <div id="afterPaper" class="a4-paper a4-paper--after">
+              <article id="a4Sheet" class="a4-sheet a4-sheet--paper">
+                <!-- Rendered dynamically by app.js -->
+              </article>
+              <pre id="plainAfterView" class="plain-after-view plain-after-view--paper" hidden></pre>
+
+              <div class="a4-page-footer" aria-hidden="true">
+                <span>ผลลัพธ์ (After • Live Preview)</span>
+                <span>A4 • 210 × 297 มม.</span>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <!-- TAB PANEL 2: AI FORMATTING & OCR MANAGER -->
-        <section id="panelAiOcr" class="tab-panel" hidden>
-          <div class="subview-grid">
-            <div class="card">
-              <div class="card-header">
-                <h3>ตั้งค่ารูปแบบหน้ากระดาษ A4 &amp; การส่งออก .docx</h3>
-                <span class="badge badge--brand">มาตรฐานเอกสารไทย</span>
+      <!-- TAB PANEL 2: AI FORMATTING & OCR MANAGER -->
+      <section id="panelAiOcr" class="tab-panel tab-panel--centered" hidden>
+        <div class="subview-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>ตั้งค่ารูปแบบหน้ากระดาษ A4 &amp; การส่งออก .docx</h3>
+              <span class="badge badge--brand">มาตรฐานเอกสารไทย</span>
+            </div>
+            <div class="card-body form-grid">
+              <div class="form-field">
+                <label for="a4FontSelect">ฟอนต์สำหรับแสดงผลและส่งออก Word (.docx)</label>
+                <select id="a4FontSelect" class="input-control">
+                  <option value="auto">คงฟอนต์ตามต้นฉบับอัตโนมัติ (แนะนำเมื่อมีหลายฟอนต์)</option>
+                  <option value="IBM Plex Sans Thai">IBM Plex Sans Thai (ทันสมัย อ่านง่ายบนเว็บ)</option>
+                  <option value="TH SarabunPSK">TH SarabunPSK / Sarabun (มาตรฐานราชการและรายงานไทย)</option>
+                </select>
               </div>
-              <div class="card-body form-grid">
-                <div class="form-field">
-                  <label for="a4FontSelect">ฟอนต์สำหรับแสดงผลและส่งออก Word (.docx)</label>
-                  <select id="a4FontSelect" class="input-control">
-                    <option value="auto">คงฟอนต์ตามต้นฉบับอัตโนมัติ (แนะนำเมื่อมีหลายฟอนต์)</option>
-                    <option value="IBM Plex Sans Thai">IBM Plex Sans Thai (ทันสมัย อ่านง่ายบนเว็บ)</option>
-                    <option value="TH SarabunPSK">TH SarabunPSK / Sarabun (มาตรฐานราชการและรายงานไทย)</option>
-                  </select>
-                </div>
-                <div class="form-field">
-                  <label for="a4MarginSelect">ระยะขอบกระดาษ A4</label>
-                  <select id="a4MarginSelect" class="input-control">
-                    <option value="standard">มาตรฐานทั่วไป (1 นิ้วทุกด้าน)</option>
-                    <option value="thai-academic">รายงาน/วิทยานิพนธ์ไทย (บน-ซ้าย 1.5 นิ้ว, ขวา-ล่าง 1 นิ้ว)</option>
-                  </select>
-                </div>
-              </div>
-              <div id="aiLayoutNotesBox" class="ai-notes-box">
-                <div class="ai-notes-title">สรุปการวิเคราะห์จาก Gemini AI</div>
-                <ul id="aiLayoutNotesList" class="ai-notes-list">
-                  <li>ยังไม่ได้เรียกใช้ Gemini AI — กดปุ่ม “ประมวลผลด้วย Gemini AI” ที่แถบซ้ายเพื่อจัดโครงสร้างหน้ากระดาษและทำ OCR</li>
-                </ul>
+              <div class="form-field">
+                <label for="a4MarginSelect">ระยะขอบกระดาษ A4</label>
+                <select id="a4MarginSelect" class="input-control">
+                  <option value="standard">มาตรฐานทั่วไป (1 นิ้วทุกด้าน)</option>
+                  <option value="thai-academic">รายงาน/วิทยานิพนธ์ไทย (บน-ซ้าย 1.5 นิ้ว, ขวา-ล่าง 1 นิ้ว)</option>
+                </select>
               </div>
             </div>
-
-            <div class="card">
-              <div class="card-header">
-                <h3>รูปภาพในเอกสาร &amp; ผลลัพธ์ Gemini OCR</h3>
-                <button id="btnAddOcrImage" class="btn btn--secondary btn--sm" type="button">+ เพิ่มรูปภาพสำหรับ OCR</button>
-                <input id="ocrImageInput" type="file" accept=".png,.jpg,.jpeg,.webp" hidden />
-              </div>
-              <div id="ocrGallery" class="card-body ocr-gallery"></div>
+            <div id="aiLayoutNotesBox" class="ai-notes-box">
+              <div class="ai-notes-title">สรุปการวิเคราะห์จาก Gemini AI</div>
+              <ul id="aiLayoutNotesList" class="ai-notes-list">
+                <li>ยังไม่ได้เรียกใช้ Gemini AI — กดปุ่ม “ประมวลผล AI” บนแถบ Ribbon ด้านบนเพื่อจัดโครงสร้างหน้ากระดาษและทำ OCR</li>
+              </ul>
             </div>
           </div>
-        </section>
 
-        <!-- TAB PANEL 3: LATEX FORMULA STUDIO -->
-        <section id="panelLatex" class="tab-panel" hidden>
-          <div class="subview-grid">
-            <div class="card">
-              <div class="card-header">
-                <h3>สูตรคณิตศาสตร์/วิทยาศาสตร์ที่ตรวจพบในเอกสาร</h3>
-                <span id="latexCountBadge" class="badge badge--ai">0 สูตร</span>
-              </div>
-              <div id="formulaList" class="card-body formula-list"></div>
+          <div class="card">
+            <div class="card-header">
+              <h3>รูปภาพในเอกสาร &amp; ผลลัพธ์ Gemini OCR</h3>
+              <button id="btnAddOcrImage" class="btn btn--secondary btn--sm" type="button">+ เพิ่มรูปภาพสำหรับ OCR</button>
+              <input id="ocrImageInput" type="file" accept=".png,.jpg,.jpeg,.webp" hidden />
             </div>
+            <div id="ocrGallery" class="card-body ocr-gallery"></div>
+          </div>
+        </div>
+      </section>
 
-            <div class="card">
-              <div class="card-header">
-                <h3>ตัวแก้ไขและทดสอบสูตร LaTeX (แทรกลงเอกสารได้ทันที)</h3>
-                <span class="badge badge--brand">KaTeX Live Render</span>
+      <!-- TAB PANEL 3: LATEX FORMULA STUDIO -->
+      <section id="panelLatex" class="tab-panel tab-panel--centered" hidden>
+        <div class="subview-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>สูตรคณิตศาสตร์/วิทยาศาสตร์ที่ตรวจพบในเอกสาร</h3>
+              <span id="latexCountBadge" class="badge badge--ai">0 สูตร</span>
+            </div>
+            <div id="formulaList" class="card-body formula-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>ตัวแก้ไขและทดสอบสูตร LaTeX (แทรกลงเอกสารได้ทันที)</h3>
+              <span class="badge badge--brand">KaTeX Live Render</span>
+            </div>
+            <div class="card-body">
+              <div class="formula-presets">
+                <button type="button" class="preset-chip" data-latex="x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}">สูตรกำลังสอง</button>
+                <button type="button" class="preset-chip" data-latex="\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i">ค่าเฉลี่ยเลขคณิต</button>
+                <button type="button" class="preset-chip" data-latex="s = \sqrt{\frac{\sum_{i=1}^{n}(x_i - \bar{x})^2}{n - 1}}">ส่วนเบี่ยงเบนมาตรฐาน</button>
+                <button type="button" class="preset-chip" data-latex="E = mc^2">สมการพลังงาน</button>
+                <button type="button" class="preset-chip" data-latex="\int_{a}^{b} f(x)\,dx = F(b) - F(a)">อินทิกรัลจำกัดเขต</button>
               </div>
-              <div class="card-body">
-                <div class="formula-presets">
-                  <button type="button" class="preset-chip" data-latex="x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}">สูตรกำลังสอง</button>
-                  <button type="button" class="preset-chip" data-latex="\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i">ค่าเฉลี่ยเลขคณิต</button>
-                  <button type="button" class="preset-chip" data-latex="s = \sqrt{\frac{\sum_{i=1}^{n}(x_i - \bar{x})^2}{n - 1}}">ส่วนเบี่ยงเบนมาตรฐาน</button>
-                  <button type="button" class="preset-chip" data-latex="E = mc^2">สมการพลังงาน</button>
-                  <button type="button" class="preset-chip" data-latex="\int_{a}^{b} f(x)\,dx = F(b) - F(a)">อินทิกรัลจำกัดเขต</button>
-                </div>
 
-                <label for="latexEditorInput" class="field-label">โค้ด LaTeX:</label>
-                <textarea id="latexEditorInput" class="latex-textarea" rows="3">x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}</textarea>
+              <label for="latexEditorInput" class="field-label">โค้ด LaTeX:</label>
+              <textarea id="latexEditorInput" class="latex-textarea" rows="3">x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}</textarea>
 
-                <div class="latex-live-box">
-                  <div class="latex-live-label">ตัวอย่างการแสดงผลสูตรบนหน้าเว็บ:</div>
-                  <div id="latexLivePreview" class="latex-live-render"></div>
-                </div>
+              <div class="latex-live-box">
+                <div class="latex-live-label">ตัวอย่างการแสดงผลสูตรบนหน้าเว็บ:</div>
+                <div id="latexLivePreview" class="latex-live-render"></div>
+              </div>
 
-                <div class="latex-actions">
-                  <button id="btnInsertFormula" class="btn btn--primary" type="button">+ แทรกสูตรนี้ลงในเอกสาร</button>
-                  <button id="btnCopyLatex" class="btn btn--secondary" type="button">คัดลอกโค้ด LaTeX</button>
-                </div>
+              <div class="latex-actions">
+                <button id="btnInsertFormula" class="btn btn--primary" type="button">+ แทรกสูตรนี้ลงในเอกสาร</button>
+                <button id="btnCopyLatex" class="btn btn--secondary" type="button">คัดลอกโค้ด LaTeX</button>
               </div>
             </div>
           </div>
-        </section>
-      </main>
-    </div>
+        </div>
+      </section>
+    </main>
 
-    <!-- ==================== BOTTOM STATUS BAR ==================== -->
-    <footer class="statusbar">
-      <div>รองรับเบราว์เซอร์มาตรฐาน: Google Chrome, Microsoft Edge, Safari (HTML5 / CSS3 / JS + Node.js API Proxy)</div>
+    <!-- ==================== WORD-STYLE BOTTOM STATUS BAR ==================== -->
+    <footer class="statusbar statusbar--word">
+      <div class="statusbar-left">
+        <span>ขนาดกระดาษ: <strong>A4 (210 × 297 มม.)</strong></span>
+        <span>•</span>
+        <span>มุมมองคู่: Before (ซ้าย) / After (ขวา)</span>
+        <span>•</span>
+        <span>Chrome, Edge, Safari</span>
+      </div>
       <div id="tokenStatusText">Client-Side Cleaning: 0 Tokens • Gemini AI &amp; OCR: ยังไม่ถูกเรียกใช้งาน</div>
     </footer>
   </div>
@@ -456,8 +472,8 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <script src="/js/cleaner.js"></script>
-  <script src="/js/math-render.js"></script>
-  <script src="/js/app.js"></script>
+  <script src="/js/cleaner.js?v=5"></script>
+  <script src="/js/math-render.js?v=5"></script>
+  <script src="/js/app.js?v=5"></script>
 </body>
 </html>

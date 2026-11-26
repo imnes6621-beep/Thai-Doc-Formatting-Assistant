@@ -21,8 +21,8 @@
   const MARK = '\u0E31\u0E34-\u0E3A\u0E47-\u0E4E';
 
   const TOKEN = new RegExp(
-    // 1) ส่วนที่ห้ามแก้: สูตร LaTeX, ตำแหน่งรูปภาพ และตำแหน่งตาราง
-    '(\\$\\$[^\\n]*?\\$\\$|\\$[^$\\n]+?\\$|\\[\\[(?:IMG|TBL):[^\\]\\n]+\\]\\])' +
+    // 1) ส่วนที่ห้ามแก้: สูตร LaTeX, ตำแหน่งรูปภาพ/ตาราง และช่องวงเล็บติ๊กถูก เช่น (     )
+    '(\\$\\$[^\\n]*?\\$\\$|\\$[^$\\n]+?\\$|\\[\\[(?:IMG|TBL):[^\\]\\n]+\\]\\]|\\([ \\u00A0]{2,}\\))' +
     // 2) ช่องว่างหน้าสระ/วรรณยุกต์ (สระลอย)
     '|([ \\u00A0]+)(?=[' + MARK + '])' +
     // 3) Spacebar ซ้ำตั้งแต่ 2 ครั้งขึ้นไป
@@ -86,11 +86,18 @@
       const L = lead.length;
       const T = line.length - trail.length;
 
-      // 3.2 ต้นบรรทัด: Spacebar ซ้ำ → Tab
+      // 3.2 ต้นบรรทัด: Spacebar ซ้ำ → Tab ตามระดับระยะจริง (รักษาย่อหน้าหลายระดับและแนวเส้นลงชื่อฝั่งขวา)
       let head = lead;
       if (L && opts.leading && /[ \u00A0\u3000]/.test(lead)) {
         const width = lead.replace(/\t/g, '    ').length;
-        head = width >= 2 ? '\t' : '';
+        if (width < 2) {
+          head = '';
+        } else if (width <= 10) {
+          head = '\t';
+        } else {
+          const tabCount = Math.min(8, Math.max(2, Math.round(width / 8)));
+          head = '\t'.repeat(tabCount);
+        }
         add(base, base + L, 'leading');
       }
 
@@ -101,7 +108,7 @@
         add(base + T, base + line.length, 'trailing');
       }
 
-      // 3.1 กลางบรรทัด + แก้คำไทย
+      // 3.1 กลางบรรทัด + 3.2 จัดระยะคอลัมน์ด้วย Spacebar ยาว (≥ 6 เคาะ → Tab) + แก้คำไทย
       const mid = line.slice(L, T);
       const offset = base + L;
       let res = '';
@@ -119,8 +126,16 @@
           else if (m[2].length >= 2 && opts.double) { res += ' '; add(s, e, 'double'); }
           else res += norm(m[2]);
         } else if (m[3] !== undefined) {
-          if (opts.double) { res += ' '; add(s, e, 'double'); }
-          else res += norm(m[3]);
+          if (m[3].length >= 6 && opts.leading) {
+            const tabCount = Math.min(6, Math.max(1, Math.round(m[3].length / 8)));
+            res += '\t'.repeat(tabCount);
+            add(s, e, 'leading');
+          } else if (opts.double) {
+            res += ' ';
+            add(s, e, 'double');
+          } else {
+            res += norm(m[3]);
+          }
         } else {
           if (opts.thai) { res += fixThai(m[0]); add(s, e, 'thai'); }
           else res += m[0];

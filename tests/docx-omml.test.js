@@ -189,3 +189,19 @@ test('cleanDocxInPlace คงฟอนต์มากกว่า 1 แบบแ
   assert.ok(parsedClean.text.includes('\tแบบ คง.01 Project Form'));
   assert.equal(parsedClean.tables[0].rows[0][0].text, 'แผน งาน');
 });
+
+test('DOCX ตรวจจับตารางไร้เส้นขอบ (borderless) เช่น หัวกระดาษใส่โลโก้', () => {
+  const docxBuf = buildDocx({
+    text: '[[TBL:tbl1]]',
+    tables: [
+      {
+        id: 'tbl1',
+        borderless: true,
+        rows: [[{ text: 'ตรา', colspan: 1, rowspan: 1, vMerge: null, align: 'center', hidden: false }, { text: 'แบบฟอร์มโครงงาน', colspan: 1, rowspan: 1, vMerge: null, align: 'left', hidden: false }]],
+      },
+    ],
+  });
+  const parsed = parseDocx(docxBuf);
+  assert.equal(parsed.tables.length, 1);
+  assert.equal(parsed.tables[0].borderless, true);
+});

@@ -97,6 +97,7 @@
     statLeading: $('statLeading'),
     statTrailing: $('statTrailing'),
     statFormulas: $('statFormulas'),
+    btnClearAll: $('btnClearAll'),
     btnLoadSample: $('btnLoadSample'),
     btnCopyText: $('btnCopyText'),
     btnDownloadTxt: $('btnDownloadTxt'),
@@ -114,6 +115,12 @@
     btnAfterPlain: $('btnAfterPlain'),
     a4Sheet: $('a4Sheet'),
     plainAfterView: $('plainAfterView'),
+    beforePaper: $('beforePaper'),
+    afterPaper: $('afterPaper'),
+    a4Desk: $('a4Desk'),
+    a4FontQuick: $('a4FontQuick'),
+    a4MarginQuick: $('a4MarginQuick'),
+    a4ZoomSelect: $('a4ZoomSelect'),
     a4FontSelect: $('a4FontSelect'),
     a4MarginSelect: $('a4MarginSelect'),
     aiLayoutNotesList: $('aiLayoutNotesList'),
@@ -224,9 +231,10 @@
     state.stats = { ...result.stats };
     state.issues = result.issues;
 
-    // ทำความสะอาดช่องว่างภายในเซลล์ของตาราง Word ด้วย (คงโครงสร้างแถว/คอลัมน์/ผสานเซลล์ไว้ครบ)
+    // ทำความสะอาดช่องว่างภายในเซลล์ของตาราง Word ด้วย (คงโครงสร้างแถว/คอลัมน์/ผสานเซลล์/ไร้เส้นขอบไว้ครบ)
     state.cleanedTables = (state.tables || []).map((tbl) => ({
       id: tbl.id,
+      borderless: Boolean(tbl.borderless),
       rows: (tbl.rows || []).map((row) =>
         row.map((cell) => {
           if (!cell.text) return { ...cell };
@@ -281,9 +289,18 @@
 
   function renderTableHtml(tblObj, editable = false) {
     if (!tblObj || !Array.isArray(tblObj.rows) || tblObj.rows.length === 0) return '';
+    const maxCols = tblObj.rows.reduce(
+      (max, row) => Math.max(max, row.reduce((sum, c) => sum + (c.hidden ? 0 : (c.colspan || 1)), 0)),
+      0
+    );
+    const isWide = maxCols >= 10;
+    const isBorderless = Boolean(tblObj.borderless);
+
     const rowsHtml = tblObj.rows
       .map((row, rowIdx) => {
-        const isHeaderRow = rowIdx === 0 || (rowIdx === 1 && row.every((c) => c.hidden || String(c.text || '').length <= 3));
+        const isHeaderRow =
+          !isBorderless &&
+          (rowIdx === 0 || (rowIdx === 1 && row.every((c) => c.hidden || String(c.text || '').length <= 3)));
         const cellsHtml = row
           .map((cell, colIdx) => {
             if (cell.hidden) return '';
@@ -291,22 +308,35 @@
             const cs = cell.colspan > 1 ? ` colspan="${cell.colspan}"` : '';
             const rs = cell.rowspan > 1 ? ` rowspan="${cell.rowspan}"` : '';
             const alignStyle = cell.align && cell.align !== 'left' ? ` style="text-align:${esc(cell.align)}"` : '';
-            const editAttrs = editable
-              ? ` contenteditable="true" spellcheck="false" data-tbl-id="${esc(tblObj.id)}" data-row="${rowIdx}" data-col="${colIdx}" title="คลิกเพื่อแก้ไขข้อความในช่องตารางนี้"`
-              : '';
-            const body = editable
-              ? esc(String(cell.text || '')).replace(/\n/g, '<br/>')
-              : String(cell.text || '')
-                  .split('\n')
-                  .map((ln) => renderInlineMath(ln))
-                  .join('<br/>');
+            const cellText = String(cell.text || '');
+            const hasImageTag = /\[\[IMG:[^\]]+\]\]/.test(cellText);
+            const editAttrs =
+              editable && !hasImageTag
+                ? ` contenteditable="true" spellcheck="false" data-tbl-id="${esc(tblObj.id)}" data-row="${rowIdx}" data-col="${colIdx}" title="คลิกเพื่อแก้ไขข้อความในช่องตารางนี้"`
+                : '';
+            const body =
+              editable && !hasImageTag
+                ? esc(cellText).replace(/\n/g, '<br/>')
+                : cellText
+                    .split('\n')
+                    .map((ln) => renderInlineMath(ln))
+                    .join('<br/>');
             return `<${tag}${cs}${rs}${alignStyle}${editAttrs}>${body || (editable ? '' : '&nbsp;')}</${tag}>`;
           })
           .join('');
         return `<tr>${cellsHtml}</tr>`;
       })
       .join('');
-    return `<div class="a4-table-wrap${editable ? ' a4-table-wrap--before' : ''}"><table class="doc-table${editable ? ' doc-table--editable' : ''}">${rowsHtml}</table></div>`;
+
+    const tblClasses = [
+      'doc-table',
+      editable ? 'doc-table--editable' : '',
+      isBorderless ? 'doc-table--borderless' : '',
+      isWide ? 'doc-table--wide' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return `<div class="a4-table-wrap${editable ? ' a4-table-wrap--before' : ''}"><table class="${tblClasses}">${rowsHtml}</table></div>`;
   }
 
   function renderBeforeHighlight() {
@@ -422,7 +452,7 @@
   }
 
   function renderInlineMath(lineText) {
-    const re = /(\[\[IMG:[^\]]+\]\]|\$[^$\n]+?\$)/g;
+    const re = /(\[\[(?:IMG|TBL):[^\]]+\]\]|\$[^$\n]+?\$)/g;
     let html = '';
     let last = 0;
     let m;
@@ -437,6 +467,10 @@
         } else if (img && img.ocrText) {
           html += esc(img.ocrText);
         }
+      } else if (tok.startsWith('[[TBL:')) {
+        const tblId = tok.slice(6, -2);
+        const tbl = state.cleanedTables.find((t) => t.id === tblId) || state.tables.find((t) => t.id === tblId);
+        if (tbl) html += renderTableHtml(tbl, false);
       } else {
         html += `<span class="inline-math">${window.MathRenderer.renderLatexToHtml(tok.slice(1, -1), false)}</span>`;
       }
@@ -452,14 +486,19 @@
     // Plain text view (ไม่แสดงแท็กภายใน [[IMG:...]])
     el.plainAfterView.textContent = getPlainExportText();
 
-    // A4 Paper Sheet classes (ถ้าเลือก auto และต้นฉบับใช้ Sarabun ให้แสดงฟอนต์ Sarabun)
+    // A4 Paper Sheet classes (ใช้ฟอนต์และระยะขอบ A4 เหมือนกันทั้งฝั่ง Before และ After!)
     const detectedSarabun =
       state.a4Font === 'auto' &&
       state.docProfile &&
       Array.isArray(state.docProfile.detectedFonts) &&
       state.docProfile.detectedFonts.some((f) => /sarabun/i.test(f));
-    el.a4Sheet.classList.toggle('is-sarabun', state.a4Font === 'TH SarabunPSK' || detectedSarabun);
-    el.a4Sheet.classList.toggle('is-thai-academic', state.a4Margin === 'thai-academic');
+    const useSarabun = state.a4Font === 'TH SarabunPSK' || detectedSarabun;
+    const useAcademicMargin = state.a4Margin === 'thai-academic';
+    [el.a4Sheet, el.beforePaper, el.afterPaper].forEach((paper) => {
+      if (!paper) return;
+      paper.classList.toggle('is-sarabun', useSarabun);
+      paper.classList.toggle('is-thai-academic', useAcademicMargin);
+    });
 
     const lines = outText.replace(/\r\n?/g, '\n').split('\n');
     const blocks = [];
@@ -524,7 +563,7 @@
         continue;
       }
 
-      // Headings
+      // Headings (สม่ำเสมอทุกข้อ: เฉพาะ # / ## หรือหัวข้อเลขข้อที่ไม่ได้มีจุดไข่ปลา/Tab จัดคอลัมน์)
       if (/^#\s+/.test(trimmed)) {
         blocks.push(`<h4 class="a4-h1">${renderInlineMath(trimmed.replace(/^#\s+/, ''))}</h4>`);
         continue;
@@ -533,18 +572,25 @@
         blocks.push(`<h5 class="a4-h2">${renderInlineMath(trimmed.replace(/^##\s+/, ''))}</h5>`);
         continue;
       }
-      if (!line.startsWith('\t') && /^\d+\.\s+[^\n]{1,60}$/.test(trimmed)) {
-        blocks.push(`<h4 class="a4-h1">${renderInlineMath(trimmed)}</h4>`);
+      if (!line.startsWith('\t') && /^\d+\.\s+/.test(trimmed) && !/\.{5,}|…{3,}/.test(trimmed)) {
+        // ทำตัวหนาเฉพาะส่วนหัวข้อ (ก่อนวงเล็บคำอธิบายหรือแท็บ) ให้สม่ำเสมอทุกข้อตั้งแต่ข้อ 1 ถึง 16
+        const splitM = /^(\d+\.\s+[^\t(]+)([\s\S]*)$/.exec(trimmed);
+        if (splitM && splitM[2]) {
+          blocks.push(`<p class="a4-para"><strong>${renderInlineMath(splitM[1].trimEnd())}</strong> ${renderInlineMath(splitM[2].trimStart())}</p>`);
+        } else {
+          blocks.push(`<h4 class="a4-h1">${renderInlineMath(trimmed)}</h4>`);
+        }
         continue;
       }
 
-      // Tab-indented paragraph
+      // Tab-indented paragraph (รองรับทั้งย่อหน้าเดี่ยว Tab → และหลาย Tab สำหรับหัวข้อย่อย/เส้นลงชื่อฝั่งขวา)
       if (line.startsWith('\t')) {
-        const content = renderInlineMath(line.replace(/^\t+/, ''));
-        if (state.showTabBadge) {
-          blocks.push(`<p class="a4-para a4-para--indented"><span class="tab-marker">Tab →</span><span>${content}</span></p>`);
+        const leadingTabs = /^\t+/.exec(line)[0].length;
+        const restContent = renderInlineMath(line.slice(leadingTabs));
+        if (leadingTabs === 1 && state.showTabBadge && !/\t/.test(line.slice(1))) {
+          blocks.push(`<p class="a4-para a4-para--indented"><span class="tab-marker">Tab →</span><span>${restContent}</span></p>`);
         } else {
-          blocks.push(`<p class="a4-para a4-para--indent-clean">${content}</p>`);
+          blocks.push(`<p class="a4-para">${renderInlineMath(line)}</p>`);
         }
         continue;
       }
@@ -1033,6 +1079,10 @@
       state.rawText = el.rawInput.value;
       state.aiFormattedText = null;
       state.userEditedText = true;
+      // ล้างการ์ดรูปตัวอย่างเก่าอัตโนมัติเมื่อผู้ใช้ลบ/วางข้อความใหม่ที่ไม่มีแท็กรูปตัวอย่าง
+      if (state.images.length > 0 && state.images.every((i) => i.source === 'sample') && !state.rawText.includes('[[IMG:sample_ocr_1]]')) {
+        state.images = [];
+      }
       recomputeClientClean();
     });
 
@@ -1051,15 +1101,29 @@
       renderAfterPreview();
     });
 
-    // A4 settings
-    el.a4FontSelect.addEventListener('change', () => {
-      state.a4Font = el.a4FontSelect.value;
+    // A4 settings (ซิงก์ทั้งแถบ Ribbon ด้านบนและแท็บตั้งค่า A4)
+    const syncFont = (val) => {
+      state.a4Font = val;
+      if (el.a4FontSelect) el.a4FontSelect.value = val;
+      if (el.a4FontQuick) el.a4FontQuick.value = val;
       renderAfterPreview();
-    });
-    el.a4MarginSelect.addEventListener('change', () => {
-      state.a4Margin = el.a4MarginSelect.value;
+    };
+    const syncMargin = (val) => {
+      state.a4Margin = val;
+      if (el.a4MarginSelect) el.a4MarginSelect.value = val;
+      if (el.a4MarginQuick) el.a4MarginQuick.value = val;
       renderAfterPreview();
-    });
+    };
+    el.a4FontSelect.addEventListener('change', () => syncFont(el.a4FontSelect.value));
+    el.a4MarginSelect.addEventListener('change', () => syncMargin(el.a4MarginSelect.value));
+    if (el.a4FontQuick) el.a4FontQuick.addEventListener('change', () => syncFont(el.a4FontQuick.value));
+    if (el.a4MarginQuick) el.a4MarginQuick.addEventListener('change', () => syncMargin(el.a4MarginQuick.value));
+    if (el.a4ZoomSelect && el.a4Desk) {
+      el.a4ZoomSelect.addEventListener('change', () => {
+        el.a4Desk.classList.remove('a4-desk--fit', 'a4-desk--85', 'a4-desk--100');
+        el.a4Desk.classList.add(`a4-desk--${el.a4ZoomSelect.value}`);
+      });
+    }
 
     // Upload triggers & Drag-and-Drop
     el.btnTopUpload.addEventListener('click', () => el.fileInput.click());
@@ -1125,6 +1189,29 @@
     el.btnCopyText.addEventListener('click', () => copyToClipboard(getPlainExportText(), 'คัดลอกข้อความที่จัดรูปแบบแล้ว'));
     el.btnDownloadTxt.addEventListener('click', downloadTxt);
     el.btnDownloadDocx.addEventListener('click', downloadDocx);
+
+    el.btnClearAll.addEventListener('click', () => {
+      state.rawText = '';
+      state.cleanedText = '';
+      state.aiFormattedText = null;
+      state.originalDocxBase64 = null;
+      state.docProfile = null;
+      state.userEditedText = false;
+      state.filename = 'untitled.txt';
+      state.fileExt = '.txt';
+      state.images = [];
+      state.tables = [];
+      state.cleanedTables = [];
+      state.formulas = [];
+      state.aiLayoutNotes = [];
+      el.rawInput.value = '';
+      el.optAiFormat.checked = true;
+      updatePreserveUiFromProfile();
+      setFileStatus(true, 'พร้อมรับข้อความหรือไฟล์ใหม่', 'วางข้อความในช่องด้านขวา หรืออัปโหลด .docx / .txt');
+      setBeforeMode('edit');
+      recomputeClientClean();
+      showToast('ล้างพื้นที่ทำงานเรียบร้อยแล้ว');
+    });
 
     el.btnLoadSample.addEventListener('click', () => {
       state.rawText = SAMPLE_TEXT;
