@@ -45,7 +45,9 @@
     aiLayoutNotes: [],
     tokenUsage: null,
     serverGeminiConfigured: false,
+    serverTyphoonConfigured: false,
     userApiKey: '',
+    userTyphoonKey: '',
     activeTab: 'preview',
     beforeMode: 'highlight', // 'highlight' | 'edit'
     afterMode: 'a4',         // 'a4' | 'plain'
@@ -117,6 +119,8 @@
     plainAfterView: $('plainAfterView'),
     beforePaper: $('beforePaper'),
     afterPaper: $('afterPaper'),
+    beforeRuler: $('beforeRuler'),
+    afterRuler: $('afterRuler'),
     a4Desk: $('a4Desk'),
     a4FontQuick: $('a4FontQuick'),
     a4MarginQuick: $('a4MarginQuick'),
@@ -137,6 +141,7 @@
     apiModal: $('apiModal'),
     btnCloseModal: $('btnCloseModal'),
     userApiKeyInput: $('userApiKeyInput'),
+    userTyphoonKeyInput: $('userTyphoonKeyInput'),
     modalServerHint: $('modalServerHint'),
     btnClearApiKey: $('btnClearApiKey'),
     btnSaveApiKey: $('btnSaveApiKey'),
@@ -499,6 +504,7 @@
       paper.classList.toggle('is-sarabun', useSarabun);
       paper.classList.toggle('is-thai-academic', useAcademicMargin);
     });
+    renderWordRulers();
 
     const lines = outText.replace(/\r\n?/g, '\n').split('\n');
     const blocks = [];
@@ -694,12 +700,53 @@
     renderAiNotes();
   }
 
+  // สร้างไม้บรรทัด A4 (0–21 ซม.) ที่ตรงสเกลกับระยะขอบกระดาษจริง 100%
+  function renderWordRulers() {
+    const A4_CM = 21;
+    const leftMarginCm = state.a4Margin === 'thai-academic' ? 3.81 : 2.54;
+    const rightMarginCm = 2.54;
+    const leftPct = (leftMarginCm / A4_CM) * 100;
+    const rightPct = (rightMarginCm / A4_CM) * 100;
+    const rightEdgePct = 100 - rightPct;
+
+    const parts = [
+      `<div class="ruler-margin ruler-margin--left" style="width:${leftPct.toFixed(3)}%"></div>`,
+      `<div class="ruler-margin ruler-margin--right" style="width:${rightPct.toFixed(3)}%"></div>`,
+      `<div class="ruler-marker" style="left:${leftPct.toFixed(3)}%" title="ระยะขอบซ้าย ${leftMarginCm} ซม."></div>`,
+      `<div class="ruler-marker ruler-marker--bottom" style="left:${leftPct.toFixed(3)}%"></div>`,
+      `<div class="ruler-marker ruler-marker--bottom" style="left:${rightEdgePct.toFixed(3)}%" title="ระยะขอบขวา ${rightMarginCm} ซม."></div>`,
+    ];
+
+    // ขีดสเกลทุก 0.25 ซม. และตัวเลขทุก 1 ซม. (ตำแหน่งอ้างอิงตามระยะขอบซ้าย เหมือน Microsoft Word)
+    for (let step = 1; step < A4_CM * 4; step++) {
+      const cm = step / 4;
+      const pct = (cm / A4_CM) * 100;
+      const isWhole = step % 4 === 0;
+      const isHalf = step % 2 === 0;
+      const tickCls = isWhole ? 'ruler-tick--cm' : isHalf ? 'ruler-tick--half' : 'ruler-tick--quarter';
+      parts.push(`<span class="ruler-tick ${tickCls}" style="left:${pct.toFixed(3)}%"></span>`);
+      if (isWhole) {
+        parts.push(`<span class="ruler-num" style="left:${pct.toFixed(3)}%">${cm}</span>`);
+      }
+    }
+
+    const html = parts.join('');
+    if (el.beforeRuler) el.beforeRuler.innerHTML = html;
+    if (el.afterRuler) el.afterRuler.innerHTML = html;
+  }
+
+  function getSelectedProvider() {
+    const model = el.aiModelSelect ? el.aiModelSelect.value : 'gemini-3.5-flash-lite';
+    return model.startsWith('typhoon') ? 'typhoon' : 'gemini';
+  }
+
   // ==================== API & FILE ACTIONS ====================
   async function checkServerStatus() {
     try {
       const res = await fetch('/api/status');
       const data = await res.json();
       state.serverGeminiConfigured = Boolean(data.geminiConfigured);
+      state.serverTyphoonConfigured = Boolean(data.typhoonConfigured);
       updateApiStatusPill();
     } catch (_) {
       el.btnApiStatus.className = 'status-pill status-pill--warn';
@@ -708,19 +755,25 @@
   }
 
   function updateApiStatusPill() {
-    const ready = state.serverGeminiConfigured || Boolean(state.userApiKey);
-    if (ready) {
+    const provider = getSelectedProvider();
+    const geminiReady = state.serverGeminiConfigured || Boolean(state.userApiKey);
+    const typhoonReady = state.serverTyphoonConfigured || Boolean(state.userTyphoonKey);
+    const activeReady = provider === 'typhoon' ? typhoonReady : geminiReady;
+    const label = provider === 'typhoon' ? 'Typhoon API' : 'Gemini API';
+
+    if (activeReady) {
       el.btnApiStatus.className = 'status-pill status-pill--ok';
-      el.apiStatusText.textContent = 'Gemini API ออนไลน์';
-      el.modalServerHint.textContent = state.serverGeminiConfigured
-        ? 'สถานะเซิร์ฟเวอร์: พบ GEMINI_API_KEY ในไฟล์ .env พร้อมใช้งานแล้ว'
-        : 'สถานะ: กำลังใช้ API Key ชั่วคราวในเบราว์เซอร์';
+      el.apiStatusText.textContent = `${label} ออนไลน์`;
     } else {
       el.btnApiStatus.className = 'status-pill status-pill--warn';
-      el.apiStatusText.textContent = 'ตั้งค่า Gemini API Key';
-      el.modalServerHint.textContent =
-        'สถานะเซิร์ฟเวอร์: ยังไม่ได้ตั้งค่า GEMINI_API_KEY ใน .env (ฟีเจอร์ Client-Side ใช้งานได้ฟรี 100%)';
+      el.apiStatusText.textContent = `ตั้งค่า ${label} Key`;
     }
+
+    const hints = [
+      `Gemini: ${state.serverGeminiConfigured ? 'พร้อมใช้งานจาก .env' : state.userApiKey ? 'ใช้คีย์ชั่วคราวแล้ว' : 'ยังไม่ตั้งค่า'}`,
+      `Typhoon: ${state.serverTyphoonConfigured ? 'พร้อมใช้งานจาก .env' : state.userTyphoonKey ? 'ใช้คีย์ชั่วคราวแล้ว' : 'ยังไม่ตั้งค่า'}`,
+    ];
+    el.modalServerHint.textContent = `สถานะปัจจุบัน — ${hints.join('  |  ')} (Client-Side ใช้งานฟรี 100%)`;
   }
 
   function setFileStatus(ok, title, sub) {
@@ -837,28 +890,37 @@
   }
 
   async function runGeminiAi() {
-    if (!state.serverGeminiConfigured && !state.userApiKey) {
+    const provider = getSelectedProvider();
+    const providerName = provider === 'typhoon' ? 'Typhoon' : 'Gemini';
+    const hasKey =
+      provider === 'typhoon'
+        ? state.serverTyphoonConfigured || Boolean(state.userTyphoonKey)
+        : state.serverGeminiConfigured || Boolean(state.userApiKey);
+
+    if (!hasKey) {
       openApiModal();
-      showToast('กรุณาระบุ Gemini API Key ก่อนเรียกใช้งาน AI', 'error');
+      showToast(`กรุณาระบุ ${providerName} API Key ก่อนเรียกใช้งาน AI`, 'error');
       return;
     }
 
     const originalLabel = el.btnRunGeminiLabel.textContent;
     el.btnRunGemini.disabled = true;
-    el.btnRunGeminiLabel.textContent = 'กำลังประมวลผลด้วย Gemini AI...';
+    el.btnRunGeminiLabel.textContent = `กำลังเรียก ${providerName}...`;
 
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (state.userApiKey) headers['x-gemini-api-key'] = state.userApiKey;
+      if (state.userTyphoonKey) headers['x-typhoon-api-key'] = state.userTyphoonKey;
 
       const payloadImages = state.images
         .filter((img) => Boolean(img.base64))
         .map((img) => ({ id: img.id, filename: img.filename, mimeType: img.mimeType, base64: img.base64 }));
 
-      const res = await fetch('/api/gemini/process', {
+      const res = await fetch('/api/ai/process', {
         method: 'POST',
         headers,
         body: JSON.stringify({
+          provider,
           model: el.aiModelSelect.value,
           text: state.cleanedText,
           images: payloadImages,
@@ -874,7 +936,7 @@
       const data = await res.json();
       if (!res.ok || !data.ok) {
         if (data.code === 'MISSING_API_KEY') openApiModal();
-        throw new Error(data.error || 'เรียกใช้ Gemini API ไม่สำเร็จ');
+        throw new Error(data.error || `เรียกใช้ ${providerName} API ไม่สำเร็จ`);
       }
 
       if (data.formattedText) {
@@ -896,7 +958,7 @@
               id: `ai_${state.formulas.length + 1}`,
               latex: f.latex,
               display: true,
-              source: f.source || 'gemini-ocr',
+              source: f.source || `${provider}-ocr`,
             });
             known.add(f.latex);
           }
@@ -905,19 +967,19 @@
 
       state.aiLayoutNotes = Array.isArray(data.layoutNotes) ? data.layoutNotes : [];
       state.tokenUsage = data.usage || null;
-      el.afterStatusBadge.textContent = `จัดหน้าด้วย ${data.model} แล้ว`;
+      el.afterStatusBadge.textContent = `ประมวลผลด้วย ${data.model} แล้ว`;
 
       if (state.tokenUsage) {
         const total = state.tokenUsage.total_tokens ?? (
           (state.tokenUsage.total_input_tokens || 0) + (state.tokenUsage.total_output_tokens || 0)
         );
-        el.tokenStatusText.textContent = `Client-Side: 0 Tokens • Gemini (${data.model}): ใช้ไป ${total.toLocaleString()} Tokens`;
+        el.tokenStatusText.textContent = `Client-Side: 0 Tokens • ${providerName} (${data.model}): ใช้ไป ${total.toLocaleString()} Tokens`;
       } else {
-        el.tokenStatusText.textContent = `Client-Side: 0 Tokens • Gemini (${data.model}): ประมวลผลสำเร็จ`;
+        el.tokenStatusText.textContent = `Client-Side: 0 Tokens • ${providerName} (${data.model}): ประมวลผลสำเร็จ`;
       }
 
       renderAll();
-      showToast(`ประมวลผลด้วย ${data.model} เสร็จสมบูรณ์`, 'ai');
+      showToast(`ประมวลผลด้วย ${providerName} (${data.model}) เสร็จสมบูรณ์`, 'ai');
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -1047,6 +1109,8 @@
 
   function openApiModal() {
     el.userApiKeyInput.value = state.userApiKey;
+    if (el.userTyphoonKeyInput) el.userTyphoonKeyInput.value = state.userTyphoonKey;
+    updateApiStatusPill();
     el.apiModal.hidden = false;
   }
 
@@ -1233,7 +1297,8 @@
       showToast('โหลดเอกสารตัวอย่างเรียบร้อยแล้ว', 'success');
     });
 
-    // Gemini AI button
+    // AI model change & run button
+    el.aiModelSelect.addEventListener('change', updateApiStatusPill);
     el.btnRunGemini.addEventListener('click', runGeminiAi);
 
     // LaTeX Playground
@@ -1264,13 +1329,19 @@
     });
     el.btnSaveApiKey.addEventListener('click', () => {
       state.userApiKey = el.userApiKeyInput.value.trim();
+      state.userTyphoonKey = el.userTyphoonKeyInput ? el.userTyphoonKeyInput.value.trim() : '';
       updateApiStatusPill();
       closeApiModal();
-      showToast(state.userApiKey ? 'บันทึก API Key ชั่วคราวแล้ว' : 'ไม่ได้ระบุคีย์', 'success');
+      showToast(
+        state.userApiKey || state.userTyphoonKey ? 'บันทึก API Key ชั่วคราวแล้ว' : 'ไม่ได้ระบุคีย์',
+        'success'
+      );
     });
     el.btnClearApiKey.addEventListener('click', () => {
       state.userApiKey = '';
+      state.userTyphoonKey = '';
       el.userApiKeyInput.value = '';
+      if (el.userTyphoonKeyInput) el.userTyphoonKeyInput.value = '';
       updateApiStatusPill();
       closeApiModal();
       showToast('ล้าง API Key ชั่วคราวแล้ว');

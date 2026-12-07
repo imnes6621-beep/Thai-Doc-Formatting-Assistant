@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { validateUpload, parseDocx, buildDocx, cleanDocxInPlace, MAX_FILE_BYTES } = require('./lib/docx');
 const { processWithGemini, ALLOWED_MODELS } = require('./lib/gemini');
+const { processWithTyphoon, ALLOWED_TYPHOON_MODELS } = require('./lib/typhoon');
 
 const ROOT_DIR = __dirname;
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
@@ -109,14 +110,17 @@ function serveStatic(req, res, urlPath) {
 }
 
 async function handleApi(req, res, urlPath) {
-  // 1. สถานะเซิร์ฟเวอร์และ Gemini API (ไม่เปิดเผย API Key)
+  // 1. สถานะเซิร์ฟเวอร์และ AI API (Gemini + Typhoon — ไม่เปิดเผย API Key)
   if (req.method === 'GET' && urlPath === '/api/status') {
-    const hasServerKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim());
+    const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim());
+    const hasTyphoonKey = Boolean(process.env.TYPHOON_API_KEY && process.env.TYPHOON_API_KEY.trim());
     return sendJson(res, 200, {
       online: true,
-      geminiConfigured: hasServerKey,
+      geminiConfigured: hasGeminiKey,
+      typhoonConfigured: hasTyphoonKey,
       defaultModel: 'gemini-3.5-flash-lite',
       models: [...ALLOWED_MODELS],
+      typhoonModels: [...ALLOWED_TYPHOON_MODELS],
       maxFileBytes: MAX_FILE_BYTES,
     });
   }
@@ -221,20 +225,48 @@ async function handleApi(req, res, urlPath) {
     return;
   }
 
-  // 4. ประมวลผลด้วย Gemini API (OCR รูปภาพ, แปลงสูตร LaTeX, จัดหน้ากระดาษ A4)
-  if (req.method === 'POST' && urlPath === '/api/gemini/process') {
+  // 4. ประมวลผลด้วย AI API (รองรับทั้ง Google Gemini และ OpenTyphoon / Typhoon OCR)
+  if (req.method === 'POST' && (urlPath === '/api/gemini/process' || urlPath === '/api/ai/process')) {
     const body = await readJsonBody(req);
-    const headerKey = typeof req.headers['x-gemini-api-key'] === 'string' ? req.headers['x-gemini-api-key'].trim() : '';
-    const apiKey = headerKey || (process.env.GEMINI_API_KEY || '').trim();
+    const model = String(body.model || 'gemini-3.5-flash-lite');
+    const provider =
+      body.provider === 'typhoon' || ALLOWED_TYPHOON_MODELS.has(model) ? 'typhoon' : 'gemini';
     const text = String(body.text || '');
     const images = Array.isArray(body.images) ? body.images : [];
 
     if (!text.trim() && images.length === 0) {
-      return sendJson(res, 400, { ok: false, error: 'ไม่มีข้อความหรือรูปภาพสำหรับส่งให้ Gemini AI' });
+      return sendJson(res, 400, { ok: false, error: 'ไม่มีข้อความหรือรูปภาพสำหรับส่งให้ AI ประมวลผล' });
     }
+
+    if (provider === 'typhoon') {
+      const headerKey =
+        typeof req.headers['x-typhoon-api-key'] === 'string' ? req.headers['x-typhoon-api-key'].trim() : '';
+      const apiKey = headerKey || (process.env.TYPHOON_API_KEY || '').trim();
+      if (!apiKey) {
+        return sendJson(res, 400, {
+          ok: false,
+          provider: 'typhoon',
+          code: 'MISSING_API_KEY',
+          error: 'ยังไม่ได้ตั้งค่า TYPHOON_API_KEY ในไฟล์ .env (หรือระบุคีย์ Typhoon ในหน้าตั้งค่า API)',
+        });
+      }
+      const result = await processWithTyphoon({
+        apiKey,
+        model,
+        text,
+        images,
+        options: body.options || {},
+      });
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+
+    const headerKey =
+      typeof req.headers['x-gemini-api-key'] === 'string' ? req.headers['x-gemini-api-key'].trim() : '';
+    const apiKey = headerKey || (process.env.GEMINI_API_KEY || '').trim();
     if (!apiKey) {
       return sendJson(res, 400, {
         ok: false,
+        provider: 'gemini',
         code: 'MISSING_API_KEY',
         error: 'ยังไม่ได้ตั้งค่า GEMINI_API_KEY ในไฟล์ .env (หรือระบุคีย์ทดสอบในหน้าตั้งค่า API)',
       });
@@ -242,12 +274,12 @@ async function handleApi(req, res, urlPath) {
 
     const result = await processWithGemini({
       apiKey,
-      model: body.model || 'gemini-3.5-flash-lite',
+      model,
       text,
       images,
       options: body.options || {},
     });
-    return sendJson(res, 200, { ok: true, ...result });
+    return sendJson(res, 200, { ok: true, provider: 'gemini', ...result });
   }
 
   return sendJson(res, 404, { ok: false, error: 'ไม่พบ API Endpoint ที่ร้องขอ' });

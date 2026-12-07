@@ -5,6 +5,7 @@ const { Readable } = require('node:stream');
 const { handleRequest } = require('../server');
 const { buildDocx, parseDocx } = require('../lib/docx');
 const { processWithGemini } = require('../lib/gemini');
+const { processWithTyphoon } = require('../lib/typhoon');
 
 function invoke(method, url, bodyObj, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
@@ -136,6 +137,58 @@ test('Gemini Interactions v1 payload ใช้ user_input step และ respons
     assert.equal(capturedBody.response_format.schema.type, 'object');
     assert.equal(res.formattedText, '# 1. บทคัดย่อ\n\tทดสอบสำเร็จ');
     assert.equal(res.usage.total_tokens, 165);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('Typhoon API (typhoon-ocr + typhoon-v2.5-30b-a3b-instruct) ส่ง OpenAI-compatible payload และอ่านผลลัพธ์ถูกต้อง', async () => {
+  const originalFetch = global.fetch;
+  const calls = [];
+  global.fetch = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    calls.push({ url, auth: opts.headers.Authorization, body });
+    const isVision = Array.isArray(body.messages[0].content);
+    return {
+      ok: true,
+      async json() {
+        return {
+          choices: [
+            {
+              message: {
+                content: isVision
+                  ? 'ตารางผลทดสอบ $$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$'
+                  : JSON.stringify({
+                      formattedText: '# 1. บทคัดย่อ\n\tจัดรูปแบบด้วย Typhoon สำเร็จ',
+                      formulas: [],
+                      layoutNotes: ['คงโครงสร้างต้นฉบับด้วย Typhoon'],
+                    }),
+              },
+            },
+          ],
+          usage: { prompt_tokens: 100, completion_tokens: 40, total_tokens: 140 },
+        };
+      },
+    };
+  };
+
+  try {
+    const res = await processWithTyphoon({
+      apiKey: 'sk-typhoon-test',
+      model: 'typhoon-ocr',
+      text: '1. บทคัดย่อ ทดสอบ',
+      images: [{ id: 'img1', filename: 'eq.png', mimeType: 'image/png', base64: 'AAAA' }],
+    });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url, 'https://api.opentyphoon.ai/v1/chat/completions');
+    assert.equal(calls[0].auth, 'Bearer sk-typhoon-test');
+    assert.equal(calls[0].body.model, 'typhoon-ocr');
+    assert.equal(calls[1].body.model, 'typhoon-v2.5-30b-a3b-instruct');
+    assert.equal(res.provider, 'typhoon');
+    assert.equal(res.ocrResults.length, 1);
+    assert.equal(res.formulas.length, 1);
+    assert.ok(res.formulas[0].latex.includes('\\frac'));
+    assert.equal(res.usage.total_tokens, 280);
   } finally {
     global.fetch = originalFetch;
   }

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="/css/styles.css?v=7" />
+  <link rel="stylesheet" href="/css/styles.css?v=8" />
 </head>
 <body>
   <div class="app-shell">
@@ -25,7 +25,7 @@
         </div>
         <div class="brand-titles">
           <h1 class="brand-name">Thai Doc &amp; Formatting Assistant</h1>
-          <span class="brand-sub">Word-Style A4 • Client-Side + Gemini AI</span>
+          <span class="brand-sub">Word-Style A4 • Client-Side + Gemini &amp; Typhoon AI</span>
         </div>
       </div>
 
@@ -173,12 +173,19 @@
             </div>
 
             <div class="ribbon-ai-run">
-              <select id="aiModelSelect" class="ribbon-select" aria-label="เลือกโมเดล Gemini">
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
-                <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
-                <option value="gemini-4-argon">gemini-4-argon</option>
+              <select id="aiModelSelect" class="ribbon-select" aria-label="เลือกโมเดล AI (Gemini หรือ Typhoon)">
+                <optgroup label="Google Gemini API">
+                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+                  <option value="gemini-4-hydrogen">Gemini 4 Hydrogen</option>
+                  <option value="gemini-4-argon">Gemini 4 Argon</option>
+                </optgroup>
+                <optgroup label="Typhoon API (SCB 10X • ไทย)">
+                  <option value="typhoon-ocr">Typhoon OCR (อ่านรูป+ไทย)</option>
+                  <option value="typhoon-ocr-v2">Typhoon OCR v2</option>
+                  <option value="typhoon-v2.5-30b-a3b-instruct">Typhoon 2.5 Instruct</option>
+                </optgroup>
               </select>
-              <button id="btnRunGemini" class="btn btn--ai btn--xs" type="button" title="เรียกใช้ Gemini API เฉพาะเมื่อกดปุ่มนี้ (ประหยัด Token)">
+              <button id="btnRunGemini" class="btn btn--ai btn--xs" type="button" title="เรียกใช้ AI API เฉพาะเมื่อกดปุ่มนี้ (ประหยัด Token)">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="#FFFFFF"/>
                 </svg>
@@ -186,7 +193,7 @@
               </button>
             </div>
           </div>
-          <div class="ribbon-group-caption ribbon-group-caption--ai">Gemini AI &amp; OCR</div>
+          <div class="ribbon-group-caption ribbon-group-caption--ai">Gemini &amp; Typhoon AI / OCR</div>
         </div>
 
         <div class="ribbon-divider" aria-hidden="true"></div>
@@ -275,9 +282,7 @@
               </div>
             </div>
 
-            <div class="word-ruler" aria-hidden="true">
-              <span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10</span><span>12</span><span>14</span><span>16</span><span>18</span><span>20 cm</span>
-            </div>
+            <div id="beforeRuler" class="word-ruler" aria-hidden="true"></div>
 
             <div id="beforePaper" class="a4-paper a4-paper--before">
               <!-- Highlighted View directly on A4 Sheet -->
@@ -326,9 +331,7 @@
               </div>
             </div>
 
-            <div class="word-ruler" aria-hidden="true">
-              <span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10</span><span>12</span><span>14</span><span>16</span><span>18</span><span>20 cm</span>
-            </div>
+            <div id="afterRuler" class="word-ruler" aria-hidden="true"></div>
 
             <div id="afterPaper" class="a4-paper a4-paper--after">
               <article id="a4Sheet" class="a4-sheet a4-sheet--paper">
@@ -445,20 +448,29 @@
     </footer>
   </div>
 
-  <!-- ==================== API KEY MODAL (OPTIONAL BYOK) ==================== -->
+  <!-- ==================== API KEY MODAL (GEMINI + TYPHOON) ==================== -->
   <div id="apiModal" class="modal-backdrop" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
       <div class="modal-head">
-        <h3 id="apiModalTitle">ตั้งค่าการเชื่อมต่อ Gemini API</h3>
+        <h3 id="apiModalTitle">ตั้งค่าการเชื่อมต่อ AI API (Gemini &amp; Typhoon)</h3>
         <button id="btnCloseModal" class="icon-close" type="button" aria-label="ปิด">✕</button>
       </div>
       <div class="modal-body">
         <p class="modal-desc">
-          โดยปกติระบบจะอ่านค่า <code>GEMINI_API_KEY</code> จากไฟล์ <code>.env</code> บนเซิร์ฟเวอร์ Node.js เพื่อความปลอดภัย
-          แต่คุณสามารถระบุ API Key ชั่วคราวในเซสชันนี้เพื่อทดสอบฟีเจอร์ AI OCR และจัดหน้ากระดาษได้ทันที
+          โดยปกติระบบจะอ่านค่า <code>GEMINI_API_KEY</code> และ <code>TYPHOON_API_KEY</code> จากไฟล์ <code>.env</code> หรือ Render Environment
+          แต่คุณสามารถระบุ API Key ชั่วคราวในแท็บนี้เพื่อทดสอบได้ทันที
         </p>
-        <label for="userApiKeyInput" class="field-label">Gemini API Key (เก็บเฉพาะในหน่วยความจำแท็บนี้):</label>
-        <input id="userApiKeyInput" type="password" class="input-control" placeholder="AIzaSy..." autocomplete="off" />
+
+        <div class="form-field">
+          <label for="userApiKeyInput" class="field-label">1. Google Gemini API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">ขอคีย์ฟรีที่ AI Studio</a>):</label>
+          <input id="userApiKeyInput" type="password" class="input-control" placeholder="AIzaSy..." autocomplete="off" />
+        </div>
+
+        <div class="form-field">
+          <label for="userTyphoonKeyInput" class="field-label">2. OpenTyphoon API Key (<a href="https://opentyphoon.ai" target="_blank" rel="noopener">ขอคีย์ที่ opentyphoon.ai</a>):</label>
+          <input id="userTyphoonKeyInput" type="password" class="input-control" placeholder="sk-..." autocomplete="off" />
+        </div>
+
         <p id="modalServerHint" class="modal-hint"></p>
       </div>
       <div class="modal-foot">
@@ -472,8 +484,8 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-  <script src="/js/cleaner.js?v=5"></script>
-  <script src="/js/math-render.js?v=5"></script>
-  <script src="/js/app.js?v=5"></script>
+  <script src="/js/cleaner.js?v=8"></script>
+  <script src="/js/math-render.js?v=8"></script>
+  <script src="/js/app.js?v=8"></script>
 </body>
 </html>
